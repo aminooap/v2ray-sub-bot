@@ -20,7 +20,6 @@ import os
 import re
 import sys
 import time
-import uuid
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -45,9 +44,44 @@ SOURCES = [
         "sub": "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mixbase64",
     },
     {
+        "repo": "ALIILAPRO/v2rayNG-Config",
+        "url": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+        "sub": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+    },
+    {
+        "repo": "peasoft/NoMoreWalls",
+        "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
+        "sub": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
+    },
+    {
+        "repo": "ermaozi/get_subscribe",
+        "url": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+        "sub": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+    },
+    {
+        "repo": "Ruk1ng001/freeSub",
+        "url": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
+        "sub": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
+    },
+    {
+        "repo": "mfuu/FreeProxies",
+        "url": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
+        "sub": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
+    },
+    {
+        "repo": "free-nodes/v2rayfree",
+        "url": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+        "sub": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+    },
+    {
         "repo": "Pawdroid/Free-servers",
         "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
         "sub": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+    },
+    {
+        "repo": "freefq/free",
+        "url": "https://raw.githubusercontent.com/freefq/free/master/v2",
+        "sub": "https://raw.githubusercontent.com/freefq/free/master/v2",
     },
 ]
 
@@ -72,7 +106,7 @@ _cache = {"at": 0.0, "payload": None}
 
 START_TEXT = (
     "سلام 👋\n"
-    "من تازه‌ترین کانفیگ‌های <b>V2Ray</b> را از مخازن گیت‌هاب جمع می‌کنم و همین‌جا برایت می‌فرستم.\n\n"
+    "من تازه‌ترین <b>ساب‌لینک‌های V2Ray</b> را از مخازن گیت‌هاب جمع می‌کنم و با تعداد کانفیگ هرکدام می‌فرستم.\n\n"
     "دکمهٔ زیر را بزن:"
 )
 
@@ -220,51 +254,6 @@ def tg(token: str, method: str, payload: dict | None = None, http_timeout: int =
     return data.get("result")
 
 
-def _multipart(fields: dict, file_field: str, filename: str, content: bytes):
-    boundary = "----v2raysubbot" + uuid.uuid4().hex
-    body = bytearray()
-    for name, value in fields.items():
-        body.extend(f"--{boundary}\r\n".encode())
-        body.extend(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode())
-        body.extend(str(value).encode("utf-8"))
-        body.extend(b"\r\n")
-    body.extend(f"--{boundary}\r\n".encode())
-    body.extend(
-        f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'.encode()
-    )
-    body.extend(b"Content-Type: text/plain; charset=utf-8\r\n\r\n")
-    body.extend(content)
-    body.extend(b"\r\n")
-    body.extend(f"--{boundary}--\r\n".encode())
-    return bytes(body), f"multipart/form-data; boundary={boundary}"
-
-
-def send_document(token: str, chat_id, filename: str, content: bytes, caption: str, markup):
-    fields = {"chat_id": chat_id, "caption": caption, "parse_mode": "HTML"}
-    if markup:
-        fields["reply_markup"] = json.dumps(markup, ensure_ascii=False)
-    body, content_type = _multipart(fields, "document", filename, content)
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendDocument",
-        data=body,
-        headers={"User-Agent": USER_AGENT, "Content-Type": content_type},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            data = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", "ignore")
-        raise TelegramError("sendDocument", exc.code, raw[:300], {}) from exc
-    if not data.get("ok"):
-        raise TelegramError(
-            "sendDocument",
-            int(data.get("error_code") or 0),
-            str(data.get("description") or ""),
-            data.get("parameters") or {},
-        )
-    return data.get("result")
-
-
 # ---------------------------------------------------------------------------
 # متن‌ها و دکمه‌ها
 # ---------------------------------------------------------------------------
@@ -282,35 +271,35 @@ def stamp() -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
 
 
-def result_caption(payload: dict) -> str:
+def result_text(payload: dict) -> str:
     lines = [
-        "✅ <b>ساب جدید آماده شد</b>",
-        f"🗂 تعداد کانفیگ: <b>{len(payload['configs']):,}</b>",
-        f"⏱ زمان دریافت: {stamp()}",
+        f"✅ <b>{len(SOURCES)} ساب‌لینک تازه</b> — {stamp()}",
+        f"🗂 مجموع {len(payload['configs']):,} کانفیگ",
+        "",
+        "<i>v2rayNG → Subscriptions → ➕ → لینک را بچسبان</i>",
+        "",
     ]
-    if payload["per_source"]:
-        lines.append("📦 منابع:")
-        lines.extend(f"  • {html.escape(name)}: {count:,}" for name, count in payload["per_source"])
-    if payload["errors"]:
-        lines.append("⚠️ خوانده نشد: " + html.escape("، ".join(payload["errors"])))
-    return "\n".join(lines)
-
-
-def links_text() -> str:
-    lines = ["➕ <b>ساب‌لینک‌های آماده</b>", "(v2rayNG → Subscriptions → ➕ → این لینک‌ها را اضافه کن)", ""]
-    for source in SOURCES:
-        lines.append(f"• {html.escape(source['repo'])}")
+    counts = dict(payload["per_source"])
+    for index, source in enumerate(SOURCES, 1):
+        count = counts.get(source["repo"])
+        head = f"{index}. <b>{html.escape(source['repo'])}</b>"
+        if count is not None:
+            head += f" — {count:,} کانفیگ"
+        lines.append(head)
         lines.append(f"<code>{html.escape(source.get('sub') or source['url'])}</code>")
         lines.append("")
+    if payload["errors"]:
+        lines.append("⚠️ خوانده نشد: " + html.escape("، ".join(payload["errors"])))
     return "\n".join(lines).rstrip()
 
 
 def usage_text() -> str:
     return (
         "راهنما:\n"
-        "/start یا /get — گرفتن تازه‌ترین ساب\n\n"
-        "فایل دریافتی را در v2rayNG از مسیر Configs → Import from clipboard\n"
-        "وارد کن، یا ساب‌لینک را در Subscriptions → ➕ اضافه کن."
+        "/start یا /get — گرفتن تازه‌ترین ساب‌لینک‌ها\n\n"
+        "هر بار، فهرست ساب‌لینک‌های تازه با تعداد کانفیگ هرکدام را می‌فرستم؛\n"
+        "لینک‌ها همیشه آخرین نسخهٔ مخزن را می‌دهند، حتی اگر ربات خاموش باشد.\n"
+        "در v2rayNG: Subscriptions → ➕ → لینک را اضافه کن."
     )
 
 
@@ -320,20 +309,17 @@ def usage_text() -> str:
 
 
 def deliver(token: str, chat_id) -> None:
-    tg(token, "sendChatAction", {"chat_id": chat_id, "action": "upload_document"})
+    tg(token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
     payload = collect()
-    filename = time.strftime("v2ray-sub-%Y%m%d-%H%M.txt", time.gmtime())
-    content = ("\n".join(payload["configs"]) + "\n").encode("utf-8")
-    send_document(token, chat_id, filename, content, result_caption(payload), result_keyboard())
     tg(
         token,
         "sendMessage",
         {
             "chat_id": chat_id,
-            "text": links_text(),
+            "text": result_text(payload),
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
-            "reply_markup": main_keyboard(),
+            "reply_markup": result_keyboard(),
         },
     )
 

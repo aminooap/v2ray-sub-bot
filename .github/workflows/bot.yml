@@ -8,9 +8,10 @@ on:
   workflow_dispatch: {}
 
 # جلوگیری از اجرای هم‌زمان دو نمونه (تلگرام فقط یک getUpdates فعال را قبول می‌کند)
+# و جایگزینی اجرای قبلی با هر اجرای تازه، تا کد به‌روزشده بلافاصله فعال شود.
 concurrency:
   group: v2ray-sub-bot
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
