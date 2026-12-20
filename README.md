@@ -63,6 +63,7 @@
   نیاز `timeout-minutes` و `cron` را تغییر بده.
 - **دیدن خطاها:** Actions → آخرین اجرا → لاگ مرحلهٔ «اجرای ربات».
 - **تست منابع بدون تلگرام:** در ترمینال `python3 bot.py --check` (نیازی به `BOT_TOKEN` ندارد).
+  همین تست در Actions هم خودکار اجرا می‌شود: تب Actions → `selftest`.
 
 ## اجرای روی هر هاست دیگر
 
@@ -77,6 +78,7 @@ BOT_TOKEN=توکن_خودت python3 bot.py
 ## ساختار
 
 ```
-bot.py                        منطق ربات (بدون وابستگی بیرونی)
-.github/workflows/bot.yml     اجرای زمان‌بندی‌شده روی GitHub Actions
+bot.py                          منطق ربات (بدون وابستگی بیرونی)
+.github/workflows/bot.yml       اجرای زمان‌بندی‌شده روی GitHub Actions
+.github/workflows/selftest.yml  تست سینتکس و سالم بودن منابع در هر پوش
 ```
