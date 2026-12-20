@@ -430,6 +430,17 @@ def send_buy(token: str, chat_id) -> None:
     )
 
 
+def ack(token: str, callback_id: str, text: str | None = None) -> None:
+    """تأیید دکمه؛ اگر دکمه قدیمی شده باشد، خطا فقط لاگ می‌شود تا درخواست کاربر اجرا شود."""
+    payload = {"callback_query_id": callback_id}
+    if text:
+        payload["text"] = text
+    try:
+        tg(token, "answerCallbackQuery", payload)
+    except TelegramError as exc:
+        print(f"answerCallbackQuery: {exc}", file=sys.stderr)
+
+
 def handle_update(token: str, update: dict) -> None:
     message = update.get("message") or update.get("edited_message")
     callback = update.get("callback_query")
@@ -439,14 +450,10 @@ def handle_update(token: str, update: dict) -> None:
         if chat_id is None:
             return
         if (callback.get("data") or "") == "buy":
-            tg(token, "answerCallbackQuery", {"callback_query_id": callback["id"]})
+            ack(token, callback["id"])
             send_buy(token, chat_id)
             return
-        tg(
-            token,
-            "answerCallbackQuery",
-            {"callback_query_id": callback["id"], "text": "⏳ در حال تست ساب‌ها…"},
-        )
+        ack(token, callback["id"], "⏳ در حال تست ساب‌ها…")
         try:
             deliver(token, chat_id)
         except Exception as exc:  # noqa: BLE001
