@@ -41,60 +41,65 @@ SELLER_CONTACT = "@apx_amin"
 # ---------------------------------------------------------------------------
 SOURCES = [
     {
-        "repo": "ساب تست‌شده — ترافیک واقعی",
+        "repo": "ساب تست‌شدهٔ خود ربات",
+        "note": "فقط کانفیگ‌هایی که ترافیک را رد کرده‌اند",
         "url": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
         "sub": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
         "tested": True,
     },
     {
-        "repo": "mahdibland/V2RayAggregator",
-        "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
-        "sub": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_base64.txt",
-    },
-    {
-        "repo": "MhdiTaheri/V2rayCollector",
-        "url": "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mix",
-        "sub": "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mixbase64",
-    },
-    {
-        "repo": "ALIILAPRO/v2rayNG-Config",
-        "url": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
-        "sub": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+        "repo": "ermaozi/get_subscribe",
+        "note": "خودِ مخزن تستش کرده (reachable)",
+        "url": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/reachable/v2ray.txt",
+        "sub": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/reachable/v2ray.txt",
     },
     {
         "repo": "peasoft/NoMoreWalls",
+        "note": "به‌روزرسانی مکرر، تنوع بالا",
         "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
         "sub": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
     },
     {
-        "repo": "ermaozi/get_subscribe",
-        "url": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-        "sub": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
-    },
-    {
-        "repo": "Ruk1ng001/freeSub",
-        "url": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
-        "sub": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
-    },
-    {
         "repo": "mfuu/FreeProxies",
+        "note": "سبک و تازه",
         "url": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
         "sub": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
     },
     {
         "repo": "free-nodes/v2rayfree",
+        "note": "روزانه آپدیت می‌شود",
         "url": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
         "sub": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
     },
     {
-        "repo": "Pawdroid/Free-servers",
-        "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-        "sub": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+        "repo": "ALIILAPRO/v2rayNG-Config",
+        "note": "حجیم‌ترین مجموعه",
+        "url": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+        "sub": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
     },
     {
-        "repo": "freefq/free",
-        "url": "https://raw.githubusercontent.com/freefq/free/master/v2",
-        "sub": "https://raw.githubusercontent.com/freefq/free/master/v2",
+        "repo": "MhdiTaheri/V2rayCollector",
+        "note": "تجمیعی",
+        "url": "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mix",
+        "sub": "https://raw.githubusercontent.com/MhdiTaheri/V2rayCollector/main/sub/mixbase64",
+    },
+    {
+        "repo": "mahdibland/V2RayAggregator",
+        "note": "تجمیعی، خیلی متنوع",
+        "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
+        "sub": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_base64.txt",
+    },
+    {
+        "repo": "Ruk1ng001/freeSub",
+        "note": "کوچک و به‌روز",
+        "url": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
+        "sub": "https://raw.githubusercontent.com/Ruk1ng001/freeSub/main/v2ray",
+    },
+    {
+        "repo": "Pawdroid/Free-servers",
+        "note": "پشتیبان",
+        "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+        "sub": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
     },
 ]
 
@@ -119,10 +124,10 @@ _cache = {"at": 0.0, "payload": None}
 _health_cache = {"at": 0.0, "data": None}
 
 START_TEXT = (
-    "سلام 👋\n"
-    "من تازه‌ترین <b>ساب‌لینک‌های V2Ray</b> را از مخازن گیت‌هاب جمع می‌کنم، سرورهایشان را تست می‌کنم\n"
-    "و فهرست سالم‌ها را با درصدِ زنده بودن هرکدام برایت می‌فرستم.\n\n"
-    "دکمهٔ زیر را بزن:"
+    "🌐 <b>V2Ray Sub</b>\n"
+    "<blockquote>تازه‌ترین کانفیگ‌ها را از ده مخزن گیت‌هاب جمع می‌کنم، با xray واقعی تست می‌کنم و "
+    "فقط آن‌هایی را می‌دهم که ترافیک را عبور می‌دهند.</blockquote>\n"
+    "برای شروع یک دکمه بزن 👇"
 )
 
 # ---------------------------------------------------------------------------
@@ -302,8 +307,10 @@ def tg(token: str, method: str, payload: dict | None = None, http_timeout: int =
 def main_keyboard():
     return {
         "inline_keyboard": [
-            [{"text": "📥 ساب جدید بگیر", "callback_data": "get"}],
-            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+            [
+                {"text": "📥 دریافت ساب‌ها", "callback_data": "get"},
+                {"text": "🛒 ساب اختصاصی", "callback_data": "buy"},
+            ],
         ]
     }
 
@@ -311,7 +318,10 @@ def main_keyboard():
 def result_keyboard():
     return {
         "inline_keyboard": [
-            [{"text": "🔄 بازخوانی و ساب تازه", "callback_data": "get"}],
+            [
+                {"text": "🔄 تازه‌سازی", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
             [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
         ]
     }
@@ -320,28 +330,30 @@ def result_keyboard():
 def buy_keyboard():
     return {
         "inline_keyboard": [
-            [{"text": "🔙 بازگشت به ساب‌ها", "callback_data": "get"}],
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
         ]
     }
 
 
 def stamp() -> str:
-    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    return time.strftime("%H:%M UTC", time.gmtime())
 
 
 def buy_text() -> str:
     lines = [
-        "🛒 <b>ساب‌لینک اختصاصی</b>",
+        "🛒 <b>ساب اختصاصی</b>",
+        "<blockquote>سرورهای پایدار و بدون شلوغی، به‌جای سرورهای عمومی که هر چند ساعت می‌میرند.</blockquote>",
         "",
-        "🔹 حجم: <b>۵۰ گیگابایت</b>",
-        "🔹 مدت: <b>دو ماه</b>",
-        "🔹 قیمت: <b>۱۱۰ تومان</b>",
-        "",
-        "ساب اختصاصی یعنی سرورهای پایدار و بدون شلوغی، به‌جای سرورهای عمومیِ شلوغ.",
+        "📦 حجم  <b>۵۰ گیگابایت</b>",
+        "⏳ مدت  <b>دو ماه</b>",
+        "💳 قیمت  <b>۱۱۰ تومان</b>",
         "",
     ]
     if SELLER_CONTACT:
-        lines.append(f"📩 سفارش: {html.escape(SELLER_CONTACT)}")
+        lines.append(f"📩 سفارش: <b>{html.escape(SELLER_CONTACT)}</b>")
     else:
         lines.append("📩 برای سفارش، به آیدی پشتیبانی پیام بده.")
     return "\n".join(lines)
@@ -358,41 +370,48 @@ def result_text(payload: dict, health: dict) -> str:
             continue
         rows.append((source, counts.get(source["repo"]), percent))
 
+    total = len(payload["configs"])
     lines = [
-        f"✅ <b>{len(rows)} ساب‌لینک</b> — {stamp()}",
-        "<i>همین حالا تست شد؛ درصدِ سرورهای سالم کنار هر ساب نوشته شده.</i>",
-        "",
-        "<i>v2rayNG → Subscriptions → ➕ → لینک را بچسبان</i>",
+        f"🌐 <b>ساب‌های V2Ray</b>  ·  {stamp()}",
+        f"<blockquote>{len(rows)} ساب · {total:,} کانفیگ · سرورها همین حالا تست شدند</blockquote>",
         "",
     ]
     for index, (source, count, percent) in enumerate(rows, 1):
+        name = html.escape(source["repo"])
+        if source.get("tested"):
+            lines.append(f"<b>{index}. {name}</b> ⭐")
+        else:
+            lines.append(f"<b>{index}. {name}</b>")
+        lines.append(f"<code>{html.escape(source.get('sub') or source['url'])}</code>")
         details = []
         if count is not None:
             details.append(f"{count:,} کانفیگ")
         if percent is not None:
-            details.append(f"{percent}٪ زنده")
-        head = f"{index}. <b>{html.escape(source['repo'])}</b>"
+            details.append(f"{percent}٪ سالم")
+        if source.get("note"):
+            details.append(html.escape(source["note"]))
         if details:
-            head += " — " + " · ".join(details)
-        lines.append(head)
-        lines.append(f"<code>{html.escape(source.get('sub') or source['url'])}</code>")
+            lines.append("<i>" + " · ".join(details) + "</i>")
         lines.append("")
 
     if dropped:
-        lines.append(f"🧹 {dropped} ساب به‌خاطر تستِ ناموفق نمایش داده نشد.")
+        lines.append(f"🧹 {dropped} ساب تست را نگذراند و حذف شد.")
     if payload["errors"]:
-        lines.append("⚠️ خوانده نشد: " + html.escape("، ".join(payload["errors"])))
+        lines.append("⚠️ " + html.escape("، ".join(payload["errors"])))
+    lines.append("")
+    lines.append("<blockquote>در v2rayNG: Subscriptions → ➕ → لینک را بچسبان</blockquote>")
     return "\n".join(lines).rstrip()
 
 
 def usage_text() -> str:
     return (
-        "راهنما:\n"
-        "/start یا /get — گرفتن ساب‌لینک‌های تست‌شده\n"
-        "/buy — خرید ساب لینک اختصاصی\n\n"
-        "هر بار قبل از فرستادن، سرورهای هر ساب تست می‌شوند و سابی که هیچ کانفیگ\n"
-        "زنده‌ای ندارد نمایش داده نمی‌شود.\n"
-        "در v2rayNG: Subscriptions → ➕ → لینک را اضافه کن."
+        "📖 <b>راهنما</b>\n"
+        "<blockquote>"
+        "📥 دریافت ساب‌ها — فهرست ساب‌های تست‌شده\n"
+        "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
+        "🛒 ساب اختصاصی — خرید ساب شخصی\n"
+        "🏠 شروع — برگشت به صفحهٔ اول"
+        "</blockquote>"
     )
 
 
@@ -443,6 +462,20 @@ def ack(token: str, callback_id: str, text: str | None = None) -> None:
         print(f"answerCallbackQuery: {exc}", file=sys.stderr)
 
 
+def send_home(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": START_TEXT,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": main_keyboard(),
+        },
+    )
+
+
 def handle_update(token: str, update: dict) -> None:
     message = update.get("message") or update.get("edited_message")
     callback = update.get("callback_query")
@@ -451,9 +484,14 @@ def handle_update(token: str, update: dict) -> None:
         chat_id = (callback.get("message") or {}).get("chat", {}).get("id")
         if chat_id is None:
             return
-        if (callback.get("data") or "") == "buy":
+        action = callback.get("data") or ""
+        if action == "buy":
             ack(token, callback["id"])
             send_buy(token, chat_id)
+            return
+        if action == "home":
+            ack(token, callback["id"])
+            send_home(token, chat_id)
             return
         ack(token, callback["id"], "⏳ در حال تست ساب‌ها…")
         try:
@@ -481,13 +519,15 @@ def handle_update(token: str, update: dict) -> None:
 
     command = text.split()[0].split("@")[0].lower()
 
-    if command in ("/start", "/help", "/menu"):
+    if command in ("/start", "/menu"):
+        send_home(token, chat_id)
+    elif command == "/help":
         tg(
             token,
             "sendMessage",
             {
                 "chat_id": chat_id,
-                "text": START_TEXT if command == "/start" else usage_text(),
+                "text": usage_text(),
                 "parse_mode": "HTML",
                 "reply_markup": main_keyboard(),
             },
@@ -509,7 +549,7 @@ def handle_update(token: str, update: dict) -> None:
                 },
             )
     else:
-        tg(token, "sendMessage", {"chat_id": chat_id, "text": "برای گرفتن ساب، دکمه را بزن:", "reply_markup": main_keyboard()})
+        send_home(token, chat_id)
 
 
 # ---------------------------------------------------------------------------
