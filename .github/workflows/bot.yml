@@ -1,0 +1,41 @@
+name: v2ray-sub-bot
+
+# هر ۶ ساعت یک‌بار اجرا می‌شود؛ هر اجرا ۳۴۰ دقیقه روشن می‌ماند و بعد تمیز خارج می‌شود
+# تا گیت‌هاب اجرای بعدی را از سر بگیرد. یعنی ربات تقریباً همیشه آنلاین است.
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch: {}
+
+# جلوگیری از اجرای هم‌زمان دو نمونه (تلگرام فقط یک getUpdates فعال را قبول می‌کند)
+concurrency:
+  group: v2ray-sub-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: بررسی توکن
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "::error::Secret با نام BOT_TOKEN تنظیم نشده است (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: اجرای ربات
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: python bot.py --max-minutes 340
