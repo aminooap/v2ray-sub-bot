@@ -3,6 +3,7 @@ name: selftest
 # تست بدون توکن: سینتکس bot.py و سالم بودن منابع را چک می‌کند.
 on:
   push:
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:
@@ -20,7 +21,7 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py
+        run: python -m py_compile bot.py health.py
 
       - name: تست منابع
         run: python bot.py --check

@@ -1,0 +1,49 @@
+name: refresh-healthy-sub
+
+# همهٔ کانفیگ‌ها را تست می‌کند و ساب «فقط سالم‌ها» را روی برنچ sub منتشر می‌کند
+# تا ربات همان را به‌عنوان لینک پیشنهادی بفرستد.
+on:
+  schedule:
+    - cron: "20 */4 * * *"
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-healthy-sub
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: تست سرورها و ساخت ساب سالم
+        run: python bot.py --refresh build
+
+      - name: انتشار روی برنچ sub
+        run: |
+          set -e
+          url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/sub/healthy.txt"
+          if curl -fsSL "$url" -o /tmp/old.txt && cmp -s /tmp/old.txt build/healthy.txt; then
+            echo "تغییری نبود؛ پوش لازم نیست."
+            exit 0
+          fi
+          cd build
+          git init -q -b sub
+          git config user.name "v2ray-sub-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add healthy.txt healthy-base64.txt
+          git commit -q -m "refresh $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" sub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -24,8 +24,13 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from health import check_endpoints, endpoint_of
+
 USER_AGENT = "Mozilla/5.0 (compatible; v2ray-sub-bot/1.0)"
 HTTP_TIMEOUT = 45
+
+# آیدی تلگرام خودت برای سفارش ساب اختصاصی (با @). خالی باشد، جملهٔ عمومی نشان داده می‌شود.
+SELLER_CONTACT = ""
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -33,6 +38,12 @@ HTTP_TIMEOUT = 45
 #   sub : لینکی که به کاربر داده می‌شود تا مستقیم در v2rayNG به‌عنوان Subscription اضافه کند
 # ---------------------------------------------------------------------------
 SOURCES = [
+    {
+        "repo": "ساب تست‌شده (پیشنهادی)",
+        "url": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
+        "sub": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
+        "tested": True,
+    },
     {
         "repo": "mahdibland/V2RayAggregator",
         "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge.txt",
@@ -103,10 +114,12 @@ DEAD_HOST_MARKERS = ("@127.0.0.1:", "@0.0.0.0:", "@localhost:", "@[::1]:")
 CACHE_TTL = 60  # ثانیه؛ جلوی درخواست‌های پشت‌سرهم به گیت‌هاب را می‌گیرد
 
 _cache = {"at": 0.0, "payload": None}
+_health_cache = {"at": 0.0, "data": None}
 
 START_TEXT = (
     "سلام 👋\n"
-    "من تازه‌ترین <b>ساب‌لینک‌های V2Ray</b> را از مخازن گیت‌هاب جمع می‌کنم و با تعداد کانفیگ هرکدام می‌فرستم.\n\n"
+    "من تازه‌ترین <b>ساب‌لینک‌های V2Ray</b> را از مخازن گیت‌هاب جمع می‌کنم، سرورهایشان را تست می‌کنم\n"
+    "و فهرست سالم‌ها را با درصدِ زنده بودن هرکدام برایت می‌فرستم.\n\n"
     "دکمهٔ زیر را بزن:"
 )
 
@@ -179,6 +192,7 @@ def collect():
 
     merged: dict[str, str] = {}
     per_source: list[tuple[str, int]] = []
+    by_source: dict[str, list[str]] = {}
     errors: list[str] = []
 
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
@@ -195,6 +209,7 @@ def collect():
             if config not in merged:
                 merged[config] = source["repo"]
                 fresh += 1
+        by_source[source["repo"]] = configs
         per_source.append((source["repo"], fresh))
 
     if not merged:
@@ -203,11 +218,34 @@ def collect():
     payload = {
         "configs": list(merged),
         "per_source": per_source,
+        "by_source": by_source,
         "errors": errors,
         "fetched_at": now,
     }
     _cache.update(at=now, payload=payload)
     return payload
+
+
+def source_health(payload: dict, sample: int = 20, timeout: float = 2.5) -> dict:
+    """درصد کانفیگ‌های زندهٔ هر منبع، روی یک نمونهٔ پراکنده (نه همه)."""
+    now = time.time()
+    if _health_cache["data"] is not None and now - _health_cache["at"] < CACHE_TTL:
+        return _health_cache["data"]
+
+    health = {}
+    for repo, configs in payload.get("by_source", {}).items():
+        step = max(1, len(configs) // sample)
+        picked = configs[::step][:sample]
+        endpoints = [point for point in (endpoint_of(config) for config in picked) if point]
+        if not endpoints:
+            health[repo] = None
+            continue
+        alive = check_endpoints(endpoints, concurrency=150, timeout=timeout)
+        unique = len(set(endpoints))
+        health[repo] = round(100 * len(alive) / unique)
+
+    _health_cache.update(at=now, data=health)
+    return health
 
 
 # ---------------------------------------------------------------------------
@@ -260,34 +298,86 @@ def tg(token: str, method: str, payload: dict | None = None, http_timeout: int =
 
 
 def main_keyboard():
-    return {"inline_keyboard": [[{"text": "📥 ساب جدید بگیر", "callback_data": "get"}]]}
+    return {
+        "inline_keyboard": [
+            [{"text": "📥 ساب جدید بگیر", "callback_data": "get"}],
+            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+        ]
+    }
 
 
 def result_keyboard():
-    return {"inline_keyboard": [[{"text": "🔄 بازخوانی و ساب تازه", "callback_data": "get"}]]}
+    return {
+        "inline_keyboard": [
+            [{"text": "🔄 بازخوانی و ساب تازه", "callback_data": "get"}],
+            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+        ]
+    }
+
+
+def buy_keyboard():
+    return {
+        "inline_keyboard": [
+            [{"text": "🔙 بازگشت به ساب‌ها", "callback_data": "get"}],
+        ]
+    }
 
 
 def stamp() -> str:
     return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
 
 
-def result_text(payload: dict) -> str:
+def buy_text() -> str:
     lines = [
-        f"✅ <b>{len(SOURCES)} ساب‌لینک تازه</b> — {stamp()}",
-        f"🗂 مجموع {len(payload['configs']):,} کانفیگ",
+        "🛒 <b>ساب‌لینک اختصاصی</b>",
+        "",
+        "🔹 حجم: <b>۵۰ گیگابایت</b>",
+        "🔹 مدت: <b>دو ماه</b>",
+        "🔹 قیمت: <b>۱۱۰ تومان</b>",
+        "",
+        "ساب اختصاصی یعنی سرورهای پایدار و بدون شلوغی، به‌جای سرورهای عمومیِ شلوغ.",
+        "",
+    ]
+    if SELLER_CONTACT:
+        lines.append(f"📩 سفارش: {html.escape(SELLER_CONTACT)}")
+    else:
+        lines.append("📩 برای سفارش، به آیدی پشتیبانی پیام بده.")
+    return "\n".join(lines)
+
+
+def result_text(payload: dict, health: dict) -> str:
+    counts = dict(payload["per_source"])
+    rows = []
+    dropped = 0
+    for source in SOURCES:
+        percent = health.get(source["repo"])
+        if percent == 0:  # تست شد و هیچ کانفیگی جواب نداد
+            dropped += 1
+            continue
+        rows.append((source, counts.get(source["repo"]), percent))
+
+    lines = [
+        f"✅ <b>{len(rows)} ساب‌لینک</b> — {stamp()}",
+        "<i>همین حالا تست شد؛ درصدِ سرورهای سالم کنار هر ساب نوشته شده.</i>",
         "",
         "<i>v2rayNG → Subscriptions → ➕ → لینک را بچسبان</i>",
         "",
     ]
-    counts = dict(payload["per_source"])
-    for index, source in enumerate(SOURCES, 1):
-        count = counts.get(source["repo"])
-        head = f"{index}. <b>{html.escape(source['repo'])}</b>"
+    for index, (source, count, percent) in enumerate(rows, 1):
+        details = []
         if count is not None:
-            head += f" — {count:,} کانفیگ"
+            details.append(f"{count:,} کانفیگ")
+        if percent is not None:
+            details.append(f"{percent}٪ زنده")
+        head = f"{index}. <b>{html.escape(source['repo'])}</b>"
+        if details:
+            head += " — " + " · ".join(details)
         lines.append(head)
         lines.append(f"<code>{html.escape(source.get('sub') or source['url'])}</code>")
         lines.append("")
+
+    if dropped:
+        lines.append(f"🧹 {dropped} ساب به‌خاطر تستِ ناموفق نمایش داده نشد.")
     if payload["errors"]:
         lines.append("⚠️ خوانده نشد: " + html.escape("، ".join(payload["errors"])))
     return "\n".join(lines).rstrip()
@@ -296,9 +386,10 @@ def result_text(payload: dict) -> str:
 def usage_text() -> str:
     return (
         "راهنما:\n"
-        "/start یا /get — گرفتن تازه‌ترین ساب‌لینک‌ها\n\n"
-        "هر بار، فهرست ساب‌لینک‌های تازه با تعداد کانفیگ هرکدام را می‌فرستم؛\n"
-        "لینک‌ها همیشه آخرین نسخهٔ مخزن را می‌دهند، حتی اگر ربات خاموش باشد.\n"
+        "/start یا /get — گرفتن ساب‌لینک‌های تست‌شده\n"
+        "/buy — خرید ساب لینک اختصاصی\n\n"
+        "هر بار قبل از فرستادن، سرورهای هر ساب تست می‌شوند و سابی که هیچ کانفیگ\n"
+        "زنده‌ای ندارد نمایش داده نمی‌شود.\n"
         "در v2rayNG: Subscriptions → ➕ → لینک را اضافه کن."
     )
 
@@ -311,15 +402,30 @@ def usage_text() -> str:
 def deliver(token: str, chat_id) -> None:
     tg(token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
     payload = collect()
+    health = source_health(payload)
     tg(
         token,
         "sendMessage",
         {
             "chat_id": chat_id,
-            "text": result_text(payload),
+            "text": result_text(payload, health),
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
             "reply_markup": result_keyboard(),
+        },
+    )
+
+
+def send_buy(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": buy_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": buy_keyboard(),
         },
     )
 
@@ -330,9 +436,17 @@ def handle_update(token: str, update: dict) -> None:
 
     if callback:
         chat_id = (callback.get("message") or {}).get("chat", {}).get("id")
-        tg(token, "answerCallbackQuery", {"callback_query_id": callback["id"], "text": "⏳ در حال گرفتن ساب…"})
         if chat_id is None:
             return
+        if (callback.get("data") or "") == "buy":
+            tg(token, "answerCallbackQuery", {"callback_query_id": callback["id"]})
+            send_buy(token, chat_id)
+            return
+        tg(
+            token,
+            "answerCallbackQuery",
+            {"callback_query_id": callback["id"], "text": "⏳ در حال تست ساب‌ها…"},
+        )
         try:
             deliver(token, chat_id)
         except Exception as exc:  # noqa: BLE001
@@ -369,6 +483,8 @@ def handle_update(token: str, update: dict) -> None:
                 "reply_markup": main_keyboard(),
             },
         )
+    elif command in ("/buy", "/shop"):
+        send_buy(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)
@@ -473,14 +589,53 @@ def check_sources() -> int:
     return 0
 
 
+def refresh(out_dir: str, limit: int = 2000) -> int:
+    """همهٔ کانفیگ‌ها را تست می‌کند و فقط سرورهای سالم را در یک ساب می‌نویسد."""
+    payload = collect()
+    configs = payload["configs"]
+    pairs = [(config, endpoint_of(config)) for config in configs]
+    endpoints = [point for _, point in pairs if point]
+    unique = list(dict.fromkeys(endpoints))
+    print(f"{len(configs):,} کانفیگ از {len(payload['by_source'])} منبع، {len(unique):,} سرور یکتا")
+
+    started = time.time()
+    alive = check_endpoints(unique, concurrency=250, timeout=3.0)
+    print(f"سالم: {len(alive):,} از {len(unique):,} سرور در {time.time() - started:.0f} ثانیه")
+
+    keep = []
+    for config, point in pairs:
+        if point not in alive:
+            continue
+        keep.append(config)
+        if len(keep) >= limit:
+            break
+
+    if not keep:
+        print("هیچ کانفیگ سالمی پیدا نشد؛ فایلی نوشته نشد.", file=sys.stderr)
+        return 1
+
+    os.makedirs(out_dir, exist_ok=True)
+    text = "\n".join(keep) + "\n"
+    with open(os.path.join(out_dir, "healthy.txt"), "w", encoding="utf-8") as handle:
+        handle.write(text)
+    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    with open(os.path.join(out_dir, "healthy-base64.txt"), "w", encoding="utf-8") as handle:
+        handle.write(encoded + "\n")
+    print(f"نوشته شد: {len(keep):,} کانفیگ سالم → {out_dir}/healthy.txt")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="ربات تلگرام ساب V2Ray")
     parser.add_argument("--max-minutes", type=int, default=0, help="بعد از این مدت تمیز خارج شو (۰ = بی‌نهایت)")
     parser.add_argument("--check", action="store_true", help="فقط منابع را تست کن")
+    parser.add_argument("--refresh", metavar="DIR", help="همه را تست کن و ساب سالم را در این پوشه بنویس")
     args = parser.parse_args()
 
     if args.check:
         return check_sources()
+    if args.refresh:
+        return refresh(args.refresh)
 
     token = (os.environ.get("BOT_TOKEN") or "").strip()
     if not token:
