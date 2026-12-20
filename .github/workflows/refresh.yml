@@ -19,7 +19,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +27,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: تست سرورها و ساخت ساب سالم
+      - name: نصب xray
+        run: |
+          set -e
+          curl -fsSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          mkdir -p bin
+          unzip -oq xray.zip -d bin
+          chmod +x bin/xray
+          ./bin/xray version
+
+      - name: تست ترافیک و ساخت ساب سالم
+        env:
+          XRAY_BIN: ${{ github.workspace }}/bin/xray
         run: python bot.py --refresh build
 
       - name: انتشار روی برنچ sub

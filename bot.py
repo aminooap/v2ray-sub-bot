@@ -18,12 +18,14 @@ import html
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import proxytest
 from health import check_endpoints, endpoint_of
 
 USER_AGENT = "Mozilla/5.0 (compatible; v2ray-sub-bot/1.0)"
@@ -39,7 +41,7 @@ SELLER_CONTACT = "@apx_amin"
 # ---------------------------------------------------------------------------
 SOURCES = [
     {
-        "repo": "ساب تست‌شده (پیشنهادی)",
+        "repo": "ساب تست‌شده — ترافیک واقعی",
         "url": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
         "sub": "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt",
         "tested": True,
@@ -597,7 +599,7 @@ def check_sources() -> int:
 
 
 def refresh(out_dir: str, limit: int = 2000) -> int:
-    """همهٔ کانفیگ‌ها را تست می‌کند و فقط سرورهای سالم را در یک ساب می‌نویسد."""
+    """همهٔ کانفیگ‌ها را تست می‌کند و فقط آن‌هایی را که ترافیک را عبور می‌دهند می‌نویسد."""
     payload = collect()
     configs = payload["configs"]
     pairs = [(config, endpoint_of(config)) for config in configs]
@@ -607,12 +609,23 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
 
     started = time.time()
     alive = check_endpoints(unique, concurrency=250, timeout=3.0)
-    print(f"سالم: {len(alive):,} از {len(unique):,} سرور در {time.time() - started:.0f} ثانیه")
+    print(f"سرور روشن (TCP): {len(alive):,} از {len(unique):,} در {time.time() - started:.0f} ثانیه")
+
+    candidates = [config for config, point in pairs if point in alive]
+    xray_bin = os.environ.get("XRAY_BIN") or shutil.which("xray")
+    if xray_bin and os.path.exists(xray_bin):
+        passed = proxytest.test_uris(xray_bin, candidates)
+        print(f"ترافیک عبور کرد: {len(passed):,} از {len(candidates):,}")
+    else:
+        passed = candidates
+        print("⚠️ xray پیدا نشد؛ فقط تست TCP انجام شد و ترافیک واقعی آزمایش نشد.", file=sys.stderr)
 
     keep = []
-    for config, point in pairs:
-        if point not in alive:
+    seen = set()
+    for config in passed:
+        if config in seen:
             continue
+        seen.add(config)
         keep.append(config)
         if len(keep) >= limit:
             break
@@ -628,7 +641,7 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
     encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
     with open(os.path.join(out_dir, "healthy-base64.txt"), "w", encoding="utf-8") as handle:
         handle.write(encoded + "\n")
-    print(f"نوشته شد: {len(keep):,} کانفیگ سالم → {out_dir}/healthy.txt")
+    print(f"نوشته شد: {len(keep):,} کانفیگ → {out_dir}/healthy.txt")
     return 0
 
 
