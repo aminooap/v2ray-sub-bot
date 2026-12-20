@@ -418,7 +418,7 @@ def last_update_offset(token: str) -> int:
     return 0
 
 
-def run(token: str, max_minutes: int) -> None:
+def run(token: str, max_minutes: int) -> int:
     deadline = time.time() + max_minutes * 60 if max_minutes > 0 else None
     offset = last_update_offset(token)
     print(f"ربات روشن شد (offset={offset})", flush=True)
@@ -426,7 +426,7 @@ def run(token: str, max_minutes: int) -> None:
     while True:
         if deadline and time.time() >= deadline:
             print("⏰ به سقف زمان رسیدیم؛ خروج تمیز.", flush=True)
-            return
+            return 0
         try:
             updates = tg(
                 token,
@@ -435,6 +435,12 @@ def run(token: str, max_minutes: int) -> None:
                 http_timeout=70,
             )
         except TelegramError as exc:
+            if exc.code in (401, 404):  # توکن اشتباه؛ اجرا را شکست‌خورده اعلام می‌کنیم
+                print(
+                    f"❌ توکن ربات معتبر نیست ({exc.code}: {exc.description}) — مقدار Secret با نام BOT_TOKEN را چک کن.",
+                    file=sys.stderr,
+                )
+                return 1
             if exc.code == 409:  # نمونهٔ دیگری در حال اجراست
                 print("409 conflict؛ ۱۰ ثانیه صبر…", file=sys.stderr)
                 time.sleep(10)
@@ -495,11 +501,12 @@ def main() -> int:
         print("متغیر محیطی BOT_TOKEN تنظیم نشده است.", file=sys.stderr)
         return 2
 
+    code = 0
     try:
-        run(token, args.max_minutes)
+        code = run(token, args.max_minutes)
     except KeyboardInterrupt:
         print("متوقف شد.")
-    return 0
+    return code
 
 
 if __name__ == "__main__":
