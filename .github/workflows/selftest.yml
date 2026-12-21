@@ -23,8 +23,11 @@ jobs:
       - name: بررسی سینتکس
         run: python -m py_compile bot.py health.py proxytest.py geoip.py
 
-      - name: تست تشخیص کشور
-        run: python -c "import geoip; d = geoip.lookup_ips(['8.8.8.8']); print(d); assert d.get('8.8.8.8', {}).get('country') == 'US', d"
+      - name: تست تشخیص کشور (پایگاه‌دادهٔ محلی)
+        run: python -c "import geoip; d = geoip.countries_of(['8.8.8.8']); print(d); assert d.get('8.8.8.8') == 'US', d"
+
+      - name: تست ip-api (پشتیبان)
+        run: python -c "import geoip; d = geoip.lookup_ips(['1.1.1.1']); print('ip-api:', d)"
 
       - name: تست منابع
         run: python bot.py --check

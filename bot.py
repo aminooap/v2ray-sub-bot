@@ -384,10 +384,15 @@ def buy_text() -> str:
 def us_text() -> str:
     """پیام ساب آمریکا؛ تعداد کانفیگ‌ها از خود فایل خوانده می‌شود."""
     count = None
+    problem = None
     try:
         data, _last_modified = http_get(US_SUB_URL, timeout=25, retries=2)
         count = sum(1 for line in data.decode("utf-8", "ignore").splitlines() if "://" in line)
+    except urllib.error.HTTPError as exc:
+        problem = f"HTTP {exc.code}"
+        print(f"خواندن ساب آمریکا ناموفق: HTTP {exc.code} {exc.reason}", file=sys.stderr)
     except Exception as exc:  # noqa: BLE001
+        problem = exc.__class__.__name__
         print(f"خواندن ساب آمریکا ناموفق: {exc}", file=sys.stderr)
 
     lines = [
@@ -400,7 +405,11 @@ def us_text() -> str:
         lines.append(f"📊  <b>{count:,}</b> کانفیگ سالم آمریکایی")
     elif count == 0:
         lines.append("🕒 هنوز کانفیگ سالم آمریکایی پیدا نشده؛ تست بعدی دوباره امتحان می‌کند.")
+    elif problem == "HTTP 404":
+        lines.append("🕒 هنوز ساخته نشده؛ اجرای بعدیِ تست (هر ۴ ساعت) این فایل را می‌سازد.")
     lines.append(f"<code>{html.escape(US_SUB_URL)}</code>")
+    if problem and problem != "HTTP 404":
+        lines.append(f"<i>خواندن فایل ناموفق: {html.escape(problem)}</i>")
     lines.append("")
     lines.append("<blockquote>در v2rayNG: Subscriptions → ➕ → لینک را بچسبان</blockquote>")
     return "\n".join(lines)
@@ -759,14 +768,8 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
     # ساب آمریکا: فقط از میان همان کانفیگ‌هایی که ترافیک را عبور دادند
     details = geoip.country_details(passed, endpoint_of)
     usa = [config for config in passed if details.get(config, {}).get("country") == US_COUNTRY]
-    shared = sum(
-        1 for config in usa if "cloudflare" in details.get(config, {}).get("org", "").lower()
-    )
     write_sub(out_dir, "healthy-us", usa)
-    print(
-        f"آی‌پی آمریکا: {len(usa):,} کانفیگ از {len(passed):,} عبورکرده "
-        f"(که {shared:,} تای آن Cloudflare است) → {out_dir}/healthy-us.txt"
-    )
+    print(f"آی‌پی آمریکا: {len(usa):,} کانفیگ از {len(passed):,} عبورکرده → {out_dir}/healthy-us.txt")
     return 0
 
 
