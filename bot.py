@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import cfip
 import geoip
 import proxytest
 from health import check_endpoints, endpoint_of
@@ -38,6 +39,9 @@ SELLER_CONTACT = "@apx_amin"
 # ساب «فقط سرورهای آمریکا» که workflow refresh-healthy-sub می‌سازد
 US_SUB_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-us.txt"
 US_COUNTRY = "US"
+
+# لیست آی‌پی تمیز کلادفلر (تست‌شده از نقطه‌های ایران) که همان workflow می‌سازد
+CF_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/cf-ips.json"
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -316,7 +320,10 @@ def main_keyboard():
                 {"text": "📥 دریافت ساب‌ها", "callback_data": "get"},
                 {"text": "🛒 ساب اختصاصی", "callback_data": "buy"},
             ],
-            [{"text": "🇺🇸 ساب آمریکا", "callback_data": "us"}],
+            [
+                {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
+                {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
+            ],
         ]
     }
 
@@ -330,8 +337,9 @@ def result_keyboard():
             ],
             [
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
-                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+                {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
+            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
         ]
     }
 
@@ -343,7 +351,10 @@ def buy_keyboard():
                 {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
                 {"text": "🏠 شروع", "callback_data": "home"},
             ],
-            [{"text": "🇺🇸 ساب آمریکا", "callback_data": "us"}],
+            [
+                {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
+                {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
+            ],
         ]
     }
 
@@ -355,7 +366,25 @@ def us_keyboard():
                 {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
                 {"text": "🏠 شروع", "callback_data": "home"},
             ],
-            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+            [
+                {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+            ],
+        ]
+    }
+
+
+def cf_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+            [
+                {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+            ],
         ]
     }
 
@@ -415,6 +444,57 @@ def us_text() -> str:
     return "\n".join(lines)
 
 
+def cf_text() -> str:
+    """پیام آی‌پی تمیز کلادفلر؛ لیست تازه از برنچ sub خوانده می‌شود."""
+    ips = None
+    nodes = 8
+    problem = None
+    try:
+        data, _last_modified = http_get(CF_URL, timeout=25, retries=2)
+        payload = json.loads(data.decode("utf-8", "ignore"))
+        ips = payload.get("ips") or []
+        nodes = int(payload.get("nodes") or 8)
+    except urllib.error.HTTPError as exc:
+        problem = f"HTTP {exc.code}"
+        print(f"خواندن لیست آی‌پی CF ناموفق: HTTP {exc.code} {exc.reason}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        problem = exc.__class__.__name__
+        print(f"خواندن لیست آی‌پی CF ناموفق: {exc}", file=sys.stderr)
+
+    lines = [
+        f"☁️ <b>آی‌پی تمیز کلادفلر</b>  ·  {stamp()}",
+        f"<blockquote>از {nodes} نقطهٔ ایران (تهران، اصفهان، شیراز، قم) به درگاه ۴۴۳ تست شد؛ "
+        "فقط آن‌هایی که از بیشتر نقطه‌ها جواب دادند، سریع‌ترین اول.</blockquote>",
+        "",
+    ]
+    if ips:
+        for item in ips[:15]:
+            ip = html.escape(str(item.get("ip") or ""))
+            ok = item.get("ok")
+            took = item.get("time")
+            details = []
+            if ok:
+                details.append(f"{ok}/{nodes}")
+            if took is not None:
+                details.append(f"{float(took):.2f}s")
+            suffix = f"  ·  {' · '.join(details)}" if details else ""
+            lines.append(f"<code>{ip}</code>{suffix}")
+        if len(ips) > 15:
+            lines.append(f"<i>و {len(ips) - 15:,} آی‌پی دیگر در cf-ips.txt</i>")
+        lines.append("")
+        lines.append(
+            "<blockquote>در کانفیگ کلادفلر (VLESS/VMess روی ws): Address را با یکی از این IPها "
+            "عوض کن و Host و SNI همان دامنهٔ خودت بماند.</blockquote>"
+        )
+    elif ips == []:
+        lines.append("🕒 هنوز آی‌پی سالمی پیدا نشده؛ تست بعدی (هر ۴ ساعت) دوباره امتحان می‌کند.")
+    elif problem == "HTTP 404":
+        lines.append("🕒 هنوز ساخته نشده؛ اجرای بعدیِ تست (هر ۴ ساعت) این لیست را می‌سازد.")
+    if problem and problem != "HTTP 404":
+        lines.append(f"<i>خواندن لیست ناموفق: {html.escape(problem)}</i>")
+    return "\n".join(lines)
+
+
 def result_text(payload: dict, health: dict) -> str:
     counts = dict(payload["per_source"])
     rows = []
@@ -465,6 +545,7 @@ def usage_text() -> str:
         "<blockquote>"
         "📥 دریافت ساب‌ها — فهرست ساب‌های تست‌شده\n"
         "🇺🇸 ساب آمریکا — فقط سرورهای آمریکا\n"
+        "☁️ آی‌پی تمیز CF — آی‌پی‌های کلادفلر تست‌شده از ایران\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
         "🏠 شروع — برگشت به صفحهٔ اول"
@@ -522,6 +603,20 @@ def send_us(token: str, chat_id) -> None:
     )
 
 
+def send_cf(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": cf_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": cf_keyboard(),
+        },
+    )
+
+
 def ack(token: str, callback_id: str, text: str | None = None) -> None:
     """تأیید دکمه؛ اگر دکمه قدیمی شده باشد، خطا فقط لاگ می‌شود تا درخواست کاربر اجرا شود."""
     payload = {"callback_query_id": callback_id}
@@ -563,6 +658,10 @@ def handle_update(token: str, update: dict) -> None:
         if action == "us":
             ack(token, callback["id"])
             send_us(token, chat_id)
+            return
+        if action == "cf":
+            ack(token, callback["id"])
+            send_cf(token, chat_id)
             return
         if action == "home":
             ack(token, callback["id"])
@@ -611,6 +710,8 @@ def handle_update(token: str, update: dict) -> None:
         send_buy(token, chat_id)
     elif command in ("/us", "/usa", "/america"):
         send_us(token, chat_id)
+    elif command in ("/cf", "/cfip", "/cloudflare"):
+        send_cf(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)
@@ -725,6 +826,33 @@ def write_sub(out_dir: str, name: str, configs: list) -> None:
         handle.write(encoded + "\n")
 
 
+def write_cf(out_dir: str, payload: dict) -> None:
+    """لیست آی‌پی تمیز کلادفلر را در cf-ips.txt و cf-ips.json می‌نویسد."""
+    ips = payload.get("ips") or []
+    with open(os.path.join(out_dir, "cf-ips.txt"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(item["ip"] for item in ips) + ("\n" if ips else ""))
+    with open(os.path.join(out_dir, "cf-ips.json"), "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+    print(
+        f"آی‌پی تمیز کلادفلر: {len(ips):,} آی‌پی (از {payload.get('need')} نقطه به بالا) "
+        f"→ {out_dir}/cf-ips.json"
+    )
+
+
+def keep_old_cf(out_dir: str) -> None:
+    """اگر تست کلادفلر نتیجه نداد، لیست قبلیِ برنچ sub را نگه می‌دارد تا پاک نشود."""
+    repo = os.environ.get("GITHUB_REPOSITORY") or "aminooap/v2ray-sub-bot"
+    base = f"https://raw.githubusercontent.com/{repo}/sub"
+    for name in ("cf-ips.txt", "cf-ips.json"):
+        try:
+            data, _last_modified = http_get(f"{base}/{name}", timeout=20, retries=1)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  (لیست قبلی {name} نرسید: {exc})", file=sys.stderr)
+            continue
+        with open(os.path.join(out_dir, name), "wb") as handle:
+            handle.write(data)
+
+
 def refresh(out_dir: str, limit: int = 2000) -> int:
     """همهٔ کانفیگ‌ها را تست می‌کند و فقط آن‌هایی را که ترافیک را عبور می‌دهند می‌نویسد."""
     payload = collect()
@@ -770,6 +898,18 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
     usa = [config for config in passed if details.get(config, {}).get("country") == US_COUNTRY]
     write_sub(out_dir, "healthy-us", usa)
     print(f"آی‌پی آمریکا: {len(usa):,} کانفیگ از {len(passed):,} عبورکرده → {out_dir}/healthy-us.txt")
+
+    # لیست آی‌پی تمیز کلادفلر (تست از ۸ نقطهٔ ایران در check-host.net)
+    try:
+        payload_cf = cfip.scan()
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️ تست کلادفلر خطا داد: {exc}", file=sys.stderr)
+        payload_cf = {"nodes": 8, "need": 6, "ips": []}
+    if payload_cf.get("ips"):
+        write_cf(out_dir, payload_cf)
+    else:
+        print("⚠️ آی‌پی تمیز کلادفلر پیدا نشد؛ لیست قبلی نگه داشته شد.", file=sys.stderr)
+        keep_old_cf(out_dir)
     return 0
 
 

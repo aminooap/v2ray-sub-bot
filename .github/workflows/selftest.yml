@@ -21,7 +21,38 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py health.py proxytest.py geoip.py
+        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py
+
+      - name: تست محدوده‌های کلادفلر
+        run: python -c "import cfip; r = cfip.cloudflare_ranges(); c = cfip.candidates(3); print(len(r), c); assert len(r) >= 5 and len(c) == 3, (r, c)"
+
+      - name: تست check-host (یک آی‌پی از یک نقطهٔ ایران)
+        run: |
+          python - <<'PY'
+          import time
+          import cfip
+
+          request_id = cfip._submit("104.16.1.1", ["ir1.node.check-host.net"])
+          print("request:", request_id)
+          assert request_id, "check-host جواب نداد"
+
+          data = None
+          for _ in range(20):
+              data = cfip._result(request_id)
+              print(data)
+              if data and all(value is not None for value in data.values()):
+                  break
+              time.sleep(3)
+
+          times = [
+              item["time"]
+              for value in (data or {}).values()
+              for item in (value or [])
+              if isinstance(item, dict) and item.get("time") is not None
+          ]
+          print("times:", times)
+          assert times, data
+          PY
 
       - name: تست تشخیص کشور (پایگاه‌دادهٔ محلی)
         run: python -c "import geoip; d = geoip.countries_of(['8.8.8.8']); print(d); assert d.get('8.8.8.8') == 'US', d"
