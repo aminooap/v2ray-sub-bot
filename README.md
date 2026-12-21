@@ -94,6 +94,12 @@
   (force-push روی یک کامیت، تا تاریخچه باد نکند). دستی هم می‌شود: Actions → `refresh-healthy-sub`
   → Run workflow. لینک آن:
   `https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy.txt`
+- **ساب آمریکا:** در همان تست، آی‌پی سرورِ کانفیگ‌هایی که ترافیک را عبور داده‌اند با
+  `ip-api.com` بررسی می‌شود و فقط آن‌هایی که کشورشان `US` است در `healthy-us.txt` نوشته می‌شوند:
+  `https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-us.txt`
+  (ربات با دکمهٔ «🇺🇸 ساب آمریکا» یا دستور `/us` همین را می‌دهد.) شمارهٔ آی‌پی سرور
+  آزمایش می‌شود، پس کانفیگ‌هایی که پشت Cloudflare هستند هم آمریکایی شمرده می‌شوند؛ در لاگ
+  `refresh-healthy-sub` تعدادشان جدا نوشته می‌شود.
 
 ## اجرای روی هر هاست دیگر
 
@@ -111,6 +117,7 @@ BOT_TOKEN=توکن_خودت python3 bot.py
 bot.py                          منطق ربات و فرمان‌ها (بدون وابستگی بیرونی)
 health.py                       تست سریع TCP سرورهای هر کانفیگ
 proxytest.py                    تست واقعی ترافیک با xray (URI → outbound + socks)
+geoip.py                         تشخیص کشور (آمریکا) از روی آی‌پی سرور هر کانفیگ
 .github/workflows/bot.yml       اجرای زمان‌بندی‌شدهٔ ربات روی GitHub Actions
 .github/workflows/refresh.yml   ساخت و انتشار ساب «فقط عبورکرده‌ها» روی برنچ sub
 .github/workflows/selftest.yml  تست سینتکس و سالم بودن منابع در هر پوش

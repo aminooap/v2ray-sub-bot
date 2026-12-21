@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import geoip
 import proxytest
 from health import check_endpoints, endpoint_of
 
@@ -33,6 +34,10 @@ HTTP_TIMEOUT = 45
 
 # آیدی تلگرام خودت برای سفارش ساب اختصاصی (با @). خالی باشد، جملهٔ عمومی نشان داده می‌شود.
 SELLER_CONTACT = "@apx_amin"
+
+# ساب «فقط سرورهای آمریکا» که workflow refresh-healthy-sub می‌سازد
+US_SUB_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-us.txt"
+US_COUNTRY = "US"
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -311,6 +316,7 @@ def main_keyboard():
                 {"text": "📥 دریافت ساب‌ها", "callback_data": "get"},
                 {"text": "🛒 ساب اختصاصی", "callback_data": "buy"},
             ],
+            [{"text": "🇺🇸 ساب آمریکا", "callback_data": "us"}],
         ]
     }
 
@@ -322,7 +328,10 @@ def result_keyboard():
                 {"text": "🔄 تازه‌سازی", "callback_data": "get"},
                 {"text": "🏠 شروع", "callback_data": "home"},
             ],
-            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+            [
+                {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+            ],
         ]
     }
 
@@ -334,6 +343,19 @@ def buy_keyboard():
                 {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
                 {"text": "🏠 شروع", "callback_data": "home"},
             ],
+            [{"text": "🇺🇸 ساب آمریکا", "callback_data": "us"}],
+        ]
+    }
+
+
+def us_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
         ]
     }
 
@@ -356,6 +378,31 @@ def buy_text() -> str:
         lines.append(f"📩 سفارش: <b>{html.escape(SELLER_CONTACT)}</b>")
     else:
         lines.append("📩 برای سفارش، به آیدی پشتیبانی پیام بده.")
+    return "\n".join(lines)
+
+
+def us_text() -> str:
+    """پیام ساب آمریکا؛ تعداد کانفیگ‌ها از خود فایل خوانده می‌شود."""
+    count = None
+    try:
+        data, _last_modified = http_get(US_SUB_URL, timeout=25, retries=2)
+        count = sum(1 for line in data.decode("utf-8", "ignore").splitlines() if "://" in line)
+    except Exception as exc:  # noqa: BLE001
+        print(f"خواندن ساب آمریکا ناموفق: {exc}", file=sys.stderr)
+
+    lines = [
+        f"🇺🇸 <b>ساب آمریکا</b>  ·  {stamp()}",
+        "<blockquote>فقط کانفیگ‌هایی که IP سرورشان در آمریکاست و با xray ترافیک را عبور داده‌اند؛ "
+        "هر چهار ساعت دوباره تست می‌شوند.</blockquote>",
+        "",
+    ]
+    if count:
+        lines.append(f"📊  <b>{count:,}</b> کانفیگ سالم آمریکایی")
+    elif count == 0:
+        lines.append("🕒 هنوز کانفیگ سالم آمریکایی پیدا نشده؛ تست بعدی دوباره امتحان می‌کند.")
+    lines.append(f"<code>{html.escape(US_SUB_URL)}</code>")
+    lines.append("")
+    lines.append("<blockquote>در v2rayNG: Subscriptions → ➕ → لینک را بچسبان</blockquote>")
     return "\n".join(lines)
 
 
@@ -408,6 +455,7 @@ def usage_text() -> str:
         "📖 <b>راهنما</b>\n"
         "<blockquote>"
         "📥 دریافت ساب‌ها — فهرست ساب‌های تست‌شده\n"
+        "🇺🇸 ساب آمریکا — فقط سرورهای آمریکا\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
         "🏠 شروع — برگشت به صفحهٔ اول"
@@ -451,6 +499,20 @@ def send_buy(token: str, chat_id) -> None:
     )
 
 
+def send_us(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": us_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": us_keyboard(),
+        },
+    )
+
+
 def ack(token: str, callback_id: str, text: str | None = None) -> None:
     """تأیید دکمه؛ اگر دکمه قدیمی شده باشد، خطا فقط لاگ می‌شود تا درخواست کاربر اجرا شود."""
     payload = {"callback_query_id": callback_id}
@@ -488,6 +550,10 @@ def handle_update(token: str, update: dict) -> None:
         if action == "buy":
             ack(token, callback["id"])
             send_buy(token, chat_id)
+            return
+        if action == "us":
+            ack(token, callback["id"])
+            send_us(token, chat_id)
             return
         if action == "home":
             ack(token, callback["id"])
@@ -534,6 +600,8 @@ def handle_update(token: str, update: dict) -> None:
         )
     elif command in ("/buy", "/shop"):
         send_buy(token, chat_id)
+    elif command in ("/us", "/usa", "/america"):
+        send_us(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)
@@ -638,6 +706,16 @@ def check_sources() -> int:
     return 0
 
 
+def write_sub(out_dir: str, name: str, configs: list) -> None:
+    """یک ساب یک‌خط‌یک‌کانفیگ + نسخهٔ base64 در out_dir می‌نویسد."""
+    text = "\n".join(configs) + ("\n" if configs else "")
+    with open(os.path.join(out_dir, f"{name}.txt"), "w", encoding="utf-8") as handle:
+        handle.write(text)
+    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    with open(os.path.join(out_dir, f"{name}-base64.txt"), "w", encoding="utf-8") as handle:
+        handle.write(encoded + "\n")
+
+
 def refresh(out_dir: str, limit: int = 2000) -> int:
     """همهٔ کانفیگ‌ها را تست می‌کند و فقط آن‌هایی را که ترافیک را عبور می‌دهند می‌نویسد."""
     payload = collect()
@@ -675,13 +753,20 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
         return 1
 
     os.makedirs(out_dir, exist_ok=True)
-    text = "\n".join(keep) + "\n"
-    with open(os.path.join(out_dir, "healthy.txt"), "w", encoding="utf-8") as handle:
-        handle.write(text)
-    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
-    with open(os.path.join(out_dir, "healthy-base64.txt"), "w", encoding="utf-8") as handle:
-        handle.write(encoded + "\n")
+    write_sub(out_dir, "healthy", keep)
     print(f"نوشته شد: {len(keep):,} کانفیگ → {out_dir}/healthy.txt")
+
+    # ساب آمریکا: فقط از میان همان کانفیگ‌هایی که ترافیک را عبور دادند
+    details = geoip.country_details(passed, endpoint_of)
+    usa = [config for config in passed if details.get(config, {}).get("country") == US_COUNTRY]
+    shared = sum(
+        1 for config in usa if "cloudflare" in details.get(config, {}).get("org", "").lower()
+    )
+    write_sub(out_dir, "healthy-us", usa)
+    print(
+        f"آی‌پی آمریکا: {len(usa):,} کانفیگ از {len(passed):,} عبورکرده "
+        f"(که {shared:,} تای آن Cloudflare است) → {out_dir}/healthy-us.txt"
+    )
     return 0
 
 

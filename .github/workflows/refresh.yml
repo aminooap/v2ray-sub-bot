@@ -44,8 +44,16 @@ jobs:
       - name: انتشار روی برنچ sub
         run: |
           set -e
-          url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/sub/healthy.txt"
-          if curl -fsSL "$url" -o /tmp/old.txt && cmp -s /tmp/old.txt build/healthy.txt; then
+          changed=0
+          for name in healthy.txt healthy-us.txt; do
+            url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/sub/${name}"
+            if curl -fsSL "$url" -o "/tmp/old-${name}" && cmp -s "/tmp/old-${name}" "build/${name}"; then
+              echo "${name}: تغییری نبود"
+            else
+              changed=1
+            fi
+          done
+          if [ "$changed" = "0" ]; then
             echo "تغییری نبود؛ پوش لازم نیست."
             exit 0
           fi
@@ -53,7 +61,7 @@ jobs:
           git init -q -b sub
           git config user.name "v2ray-sub-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add healthy.txt healthy-base64.txt
+          git add healthy.txt healthy-base64.txt healthy-us.txt healthy-us-base64.txt
           git commit -q -m "refresh $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" sub
         env:

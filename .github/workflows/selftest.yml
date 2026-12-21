@@ -21,7 +21,10 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py health.py proxytest.py
+        run: python -m py_compile bot.py health.py proxytest.py geoip.py
+
+      - name: تست تشخیص کشور
+        run: python -c "import geoip; d = geoip.lookup_ips(['8.8.8.8']); print(d); assert d.get('8.8.8.8', {}).get('country') == 'US', d"
 
       - name: تست منابع
         run: python bot.py --check
