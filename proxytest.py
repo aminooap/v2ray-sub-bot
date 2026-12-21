@@ -4,6 +4,7 @@
 برای هر دستهٔ ۶۰ تایی، یک پروسهٔ xray بالا می‌آید که برای هر کانفیگ یک inbound از نوع socks
 روی پورت جداگانه دارد و با routing به outbound همان کانفیگ وصل می‌شود. بعد از هر پورت یک
 GET http://cp.cloudflare.com/generate_204 زده می‌شود؛ اگر ۲۰۴/۲۰۰ برگردد، یعنی ترافیک عبور کرد.
+برای سرعت، ۳ پروسهٔ xray هم‌زمان (هر کدام با بستهٔ پورت جداگانه) کار می‌کنند.
 """
 
 from __future__ import annotations
@@ -13,12 +14,17 @@ import base64
 import json
 import os
 import re
+import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 BASE_PORT = 21000
+PORT_STEP = 1000  # هر پروسهٔ xray یک بستهٔ پورت جداگانه دارد
+WORKERS = 3  # چند پروسهٔ xray هم‌زمان (۳ برابر سریع‌تر)
 ALLOWED_NETWORKS = {"tcp", "ws", "grpc", "http", "h2", "httpupgrade"}
 
 TEST_HOST = "cp.cloudflare.com"
@@ -267,12 +273,12 @@ def outbound_from_uri(uri: str):
 # ---------------------------------------------------------------------------
 
 
-def _build_config(outbounds: list) -> dict:
+def _build_config(outbounds: list, base_port: int = BASE_PORT) -> dict:
     inbounds = []
     outbounds_tagged = []
     rules = []
     for index, outbound in enumerate(outbounds):
-        port = BASE_PORT + index
+        port = base_port + index
         inbounds.append(
             {
                 "tag": f"in{index}",
@@ -345,12 +351,33 @@ async def _socks_request(port: int, timeout: float) -> bool:
                 pass
 
 
-async def _probe_ports(count: int, timeout: float):
-    return await asyncio.gather(*(_socks_request(BASE_PORT + i, timeout) for i in range(count)))
+async def _probe_ports(count: int, timeout: float, base_port: int = BASE_PORT):
+    return await asyncio.gather(
+        *(_socks_request(base_port + i, timeout) for i in range(count))
+    )
 
 
-def _run_batch(xray_bin: str, uris: list, outbounds: list, timeout: float, depth: int = 0):
-    config = _build_config(outbounds)
+def _wait_port(port: int, seconds: float = 5.0) -> bool:
+    """صبر تا xray روی اولین پورت گوش دهد؛ وگرنه تست بی‌دلیل خراب می‌شود."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+def _run_batch(
+    xray_bin: str,
+    uris: list,
+    outbounds: list,
+    timeout: float,
+    base_port: int = BASE_PORT,
+    depth: int = 0,
+):
+    config = _build_config(outbounds, base_port)
     handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
     try:
         json.dump(config, handle)
@@ -361,18 +388,20 @@ def _run_batch(xray_bin: str, uris: list, outbounds: list, timeout: float, depth
             stderr=subprocess.DEVNULL,
         )
         try:
-            time.sleep(1.0)  # فرصت بالا آمدن xray
+            time.sleep(0.5)  # فرصت بالا آمدن xray
             if process.poll() is not None:
                 # کانفیگ نامعتبر؛ دسته را نصف می‌کنیم تا خراب‌ها جدا شوند
                 if len(uris) > 1 and depth < 4:
                     middle = len(uris) // 2
                     return _run_batch(
-                        xray_bin, uris[:middle], outbounds[:middle], timeout, depth + 1
+                        xray_bin, uris[:middle], outbounds[:middle], timeout, base_port, depth + 1
                     ) + _run_batch(
-                        xray_bin, uris[middle:], outbounds[middle:], timeout, depth + 1
+                        xray_bin, uris[middle:], outbounds[middle:], timeout, base_port, depth + 1
                     )
                 return []
-            results = asyncio.run(_probe_ports(len(outbounds), timeout))
+            if not _wait_port(base_port):
+                return []
+            results = asyncio.run(_probe_ports(len(outbounds), timeout, base_port))
             return [uri for uri, passed in zip(uris, results) if passed]
         finally:
             if process.poll() is None:
@@ -388,31 +417,59 @@ def _run_batch(xray_bin: str, uris: list, outbounds: list, timeout: float, depth
             pass
 
 
-def test_uris(xray_bin: str, uris: list, batch_size: int = 60, timeout: float = 8.0, limit: int = 4000):
-    """کانفیگ‌هایی که ترافیک واقعی را عبور می‌دهند."""
+def test_uris(
+    xray_bin: str,
+    uris: list,
+    batch_size: int = 60,
+    timeout: float = 8.0,
+    limit: int = 4000,
+    workers: int = WORKERS,
+):
+    """کانفیگ‌هایی که ترافیک واقعی را عبور می‌دهند (چند پروسهٔ xray هم‌زمان)."""
     candidates = uris[:limit]
-    passed = []
-    skipped = 0
     total = len(candidates)
-    print(f"تست ترافیک با xray روی {total:,} کانفیگ (دسته‌های {batch_size} تایی)…", flush=True)
+    passed = []
+    skipped = [0]
+    done = [0]
+    lock = threading.Lock()
 
-    for start in range(0, total, batch_size):
-        chunk = candidates[start : start + batch_size]
-        outbounds = []
-        usable = []
-        for uri in chunk:
-            outbound = outbound_from_uri(uri)
-            if outbound is None:
-                skipped += 1
-                continue
-            outbounds.append(outbound)
-            usable.append(uri)
-        if not outbounds:
-            continue
-        passed.extend(_run_batch(xray_bin, usable, outbounds, timeout))
-        done = min(start + batch_size, total)
-        print(f"  {done:,}/{total:,} — عبور کرد: {len(passed):,}", flush=True)
+    chunks = [[] for _ in range(max(1, workers))]
+    for index, uri in enumerate(candidates):
+        chunks[index % len(chunks)].append(uri)
 
-    if skipped:
-        print(f"قابل تست نبود (هیستریا/tuic/ssr/پلاگین/شبکهٔ پشتیبانی‌نشده): {skipped:,}")
+    print(
+        f"تست ترافیک با xray روی {total:,} کانفیگ "
+        f"(دسته‌های {batch_size} تایی، {len(chunks)} پروسهٔ هم‌زمان)…",
+        flush=True,
+    )
+
+    def work(worker: int) -> list:
+        base_port = BASE_PORT + worker * PORT_STEP
+        found = []
+        chunk = chunks[worker]
+        for start in range(0, len(chunk), batch_size):
+            part = chunk[start : start + batch_size]
+            outbounds = []
+            usable = []
+            for uri in part:
+                outbound = outbound_from_uri(uri)
+                if outbound is None:
+                    with lock:
+                        skipped[0] += 1
+                    continue
+                outbounds.append(outbound)
+                usable.append(uri)
+            if outbounds:
+                found.extend(_run_batch(xray_bin, usable, outbounds, timeout, base_port))
+            with lock:
+                done[0] += len(part)
+                print(f"  {done[0]:,}/{total:,} — عبور کرد: {len(passed) + len(found):,}", flush=True)
+        return found
+
+    with ThreadPoolExecutor(max_workers=len(chunks)) as pool:
+        for result in pool.map(work, range(len(chunks))):
+            passed.extend(result)
+
+    if skipped[0]:
+        print(f"قابل تست نبود (هیستریا/tuic/ssr/پلاگین/شبکهٔ پشتیبانی‌نشده): {skipped[0]:,}")
     return passed
