@@ -21,7 +21,10 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py
+        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py zeus.py
+
+      - name: تست کد ورکر زئوس
+        run: python -c "import zeus; c = zeus.source_code(); print(len(c), 'chars'); assert 'export default' in c and 'env.DB' in c"
 
       - name: تست محدوده‌های کلادفلر
         run: python -c "import cfip; r = cfip.cloudflare_ranges(); c = cfip.candidates(3); print(len(r), c); assert len(r) >= 5 and len(c) == 3, (r, c)"

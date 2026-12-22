@@ -28,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cfip
 import geoip
 import proxytest
+import zeus
 from health import check_endpoints, endpoint_of
 
 USER_AGENT = "Mozilla/5.0 (compatible; v2ray-sub-bot/1.0)"
@@ -42,6 +43,11 @@ US_COUNTRY = "US"
 
 # لیست آی‌پی تمیز کلادفلر (تست‌شده از نقطه‌های ایران) که همان workflow می‌سازد
 CF_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/cf-ips.json"
+
+# مخزن پنل زئوس و گفتگویی که منتظر توکن کلادفلرش است
+ZEUS_REPO = "https://github.com/panel-zeus/Z-E-U-S"
+ZEUS_BOT = "https://t.me/ZEUS_PANEL_BOT"
+WAITING_TOKEN: set = set()
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -324,6 +330,7 @@ def main_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -339,7 +346,10 @@ def result_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
-            [{"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"}],
+            [
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -355,6 +365,7 @@ def buy_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -370,6 +381,7 @@ def us_keyboard():
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -385,8 +397,38 @@ def cf_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
+
+
+def zeus_keyboard():
+    return {
+        "inline_keyboard": [
+            [{"text": "🔑 فرستادن توکن کلادفلر و نصب", "callback_data": "zeus_token"}],
+            [
+                {"text": "🐙 مخزن زئوس", "url": ZEUS_REPO},
+                {"text": "🤖 ربات رسمی زئوس", "url": ZEUS_BOT},
+            ],
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+        ]
+    }
+
+
+def zeus_done_keyboard(url: str):
+    rows = []
+    if url:
+        rows.append([{"text": "🌐 باز کردن پنل", "url": url}])
+    rows.append(
+        [
+            {"text": "🛠 نصب دوباره", "callback_data": "zeus"},
+            {"text": "🏠 شروع", "callback_data": "home"},
+        ]
+    )
+    return {"inline_keyboard": rows}
 
 
 def stamp() -> str:
@@ -495,6 +537,69 @@ def cf_text() -> str:
     return "\n".join(lines)
 
 
+def zeus_text() -> str:
+    return (
+        "🛠 <b>نصب پنل زئوس</b>\n"
+        "<blockquote>پنل زئوس (panel-zeus/Z-E-U-S) یک پنل VLESS/Trojan/Shadowsocks روی "
+        "Cloudflare Workers است. این ربات آن را از گیت‌هاب روی اکانت کلادفلر خودت نصب می‌کند: "
+        "یک دیتابیس D1 می‌سازد و ورکر را بار می‌کند.</blockquote>\n"
+        "\n"
+        "برای نصب، یک <b>توکن کلادفلر</b> لازم است با این دسترسی‌ها:\n"
+        "• Account › <b>Workers Scripts</b> › Edit\n"
+        "• Account › <b>D1</b> › Edit\n"
+        "• Account › <b>Account Settings</b> › Read\n"
+        "\n"
+        "از <a href=\"https://dash.cloudflare.com/profile/api-tokens\">API Tokens</a> توکن را "
+        "بساز، بعد دکمهٔ زیر را بزن و توکن را همین‌جا بفرست؛ ربات پیامت را پاک می‌کند.\n"
+        "<i>اگر نمی‌خواهی توکن بدهی، با ربات رسمی زئوس هم می‌شود.</i>"
+    )
+
+
+def zeus_token_text() -> str:
+    return (
+        "🔑 <b>توکن کلادفلر را بفرست</b>\n"
+        "<blockquote>فقط همین یک پیام؛ توکن شبیه "
+        "<code>aBcD…</code> است (حدود ۴۰ کاراکتر). بعد از خواندن، پیامت پاک می‌شود.</blockquote>"
+    )
+
+
+def zeus_wait_text() -> str:
+    return (
+        "⏳ <b>در حال نصب پنل زئوس…</b>\n"
+        "<blockquote>دیتابیس D1 ساخته می‌شود و ورکر از گیت‌هاب بار می‌شود؛ "
+        "حدود نیم دقیقه طول می‌کشد.</blockquote>"
+    )
+
+
+def zeus_done_text(result: dict) -> str:
+    url = result.get("url") or ""
+    lines = [
+        "✅ <b>پنل زئوس نصب شد</b>",
+        f"<blockquote>اکانت: <b>{html.escape(str(result.get('account') or '—'))}</b>\n"
+        f"دیتابیس D1: <code>{html.escape(str(result.get('database') or ''))}</code>\n"
+        f"ورکر: <code>{html.escape(str(result.get('script') or ''))}</code></blockquote>",
+        "",
+    ]
+    if url:
+        lines.append(f"🔗 <code>{html.escape(url)}</code>")
+        lines.append("")
+    lines.append(
+        "<blockquote>اولین بار که بازش کنی، یک رمز مدیریتی از تو می‌خواهد؛ همان را بگذار و "
+        "یادداشت کن (اگر گم شود باید ریست شود). بعد از ورود، از پنل کاربر بساز و لینک سابش "
+        "را در v2rayNG بگذار.</blockquote>"
+    )
+    return "\n".join(lines)
+
+
+def zeus_error_text(message: str) -> str:
+    return (
+        "❌ <b>نصب پنل زئوس نشد</b>\n"
+        f"<blockquote>{html.escape(message)}</blockquote>\n"
+        "<i>اگر خطا از دسترسی توکن است، توکن را با Workers Scripts (Edit)، D1 (Edit) و "
+        "Account Settings (Read) دوباره بساز و با دکمهٔ «🛠 نصب پنل زئوس» دوباره امتحان کن.</i>"
+    )
+
+
 def result_text(payload: dict, health: dict) -> str:
     counts = dict(payload["per_source"])
     rows = []
@@ -546,6 +651,7 @@ def usage_text() -> str:
         "📥 دریافت ساب‌ها — فهرست ساب‌های تست‌شده\n"
         "🇺🇸 ساب آمریکا — فقط سرورهای آمریکا\n"
         "☁️ آی‌پی تمیز CF — آی‌پی‌های کلادفلر تست‌شده از ایران\n"
+        "🛠 نصب پنل زئوس — نصب پنل زئوس روی ورکر کلادفلر خودت\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
         "🏠 شروع — برگشت به صفحهٔ اول"
@@ -617,6 +723,76 @@ def send_cf(token: str, chat_id) -> None:
     )
 
 
+def send_zeus(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": zeus_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": zeus_keyboard(),
+        },
+    )
+
+
+def send_zeus_token_prompt(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": zeus_token_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": {"inline_keyboard": [[{"text": "🏠 شروع", "callback_data": "home"}]]},
+        },
+    )
+
+
+def install_zeus(token: str, chat_id, cf_token: str, message_id=None) -> None:
+    """نصب پنل روی اکانت کلادفلر کاربر و گفتن نتیجه."""
+    WAITING_TOKEN.discard(chat_id)
+    if message_id:  # پیام توکن را از چت پاک کن
+        try:
+            tg(token, "deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+        except Exception as exc:  # noqa: BLE001
+            print(f"deleteMessage: {exc}", file=sys.stderr)
+    tg(token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
+    waiting = tg(
+        token,
+        "sendMessage",
+        {"chat_id": chat_id, "text": zeus_wait_text(), "parse_mode": "HTML"},
+    )
+    try:
+        result = zeus.install(cf_token)
+    except Exception as exc:  # noqa: BLE001
+        print(f"نصب زئوس نشد: {exc}", file=sys.stderr)
+        text = zeus_error_text(str(exc))
+        keyboard = zeus_keyboard()
+    else:
+        text = zeus_done_text(result)
+        keyboard = zeus_done_keyboard(result.get("url") or "")
+
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+        "reply_markup": keyboard,
+    }
+    try:
+        tg(
+            token,
+            "editMessageText",
+            dict(payload, message_id=(waiting or {}).get("message_id")),
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"editMessageText: {exc}", file=sys.stderr)
+        tg(token, "sendMessage", payload)
+
+
 def ack(token: str, callback_id: str, text: str | None = None) -> None:
     """تأیید دکمه؛ اگر دکمه قدیمی شده باشد، خطا فقط لاگ می‌شود تا درخواست کاربر اجرا شود."""
     payload = {"callback_query_id": callback_id}
@@ -642,6 +818,11 @@ def send_home(token: str, chat_id) -> None:
     )
 
 
+def looks_like_token(text: str) -> bool:
+    """توکن کلادفلر حدود ۴۰ کاراکتر [A-Za-z0-9_-] است و فاصله ندارد."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]{30,80}", text.strip()))
+
+
 def handle_update(token: str, update: dict) -> None:
     message = update.get("message") or update.get("edited_message")
     callback = update.get("callback_query")
@@ -662,6 +843,15 @@ def handle_update(token: str, update: dict) -> None:
         if action == "cf":
             ack(token, callback["id"])
             send_cf(token, chat_id)
+            return
+        if action == "zeus":
+            ack(token, callback["id"])
+            send_zeus(token, chat_id)
+            return
+        if action == "zeus_token":
+            ack(token, callback["id"])
+            WAITING_TOKEN.add(chat_id)
+            send_zeus_token_prompt(token, chat_id)
             return
         if action == "home":
             ack(token, callback["id"])
@@ -693,6 +883,11 @@ def handle_update(token: str, update: dict) -> None:
 
     command = text.split()[0].split("@")[0].lower()
 
+    # توکن کلادفلر: بعد از دکمهٔ «🔑 فرستادن توکن» یا هر پیامی که شکل توکن است
+    if not command.startswith("/") and (chat_id in WAITING_TOKEN or looks_like_token(text)):
+        install_zeus(token, chat_id, text, message.get("message_id"))
+        return
+
     if command in ("/start", "/menu"):
         send_home(token, chat_id)
     elif command == "/help":
@@ -712,6 +907,8 @@ def handle_update(token: str, update: dict) -> None:
         send_us(token, chat_id)
     elif command in ("/cf", "/cfip", "/cloudflare"):
         send_cf(token, chat_id)
+    elif command in ("/zeus", "/zeus_panel", "/panel"):
+        send_zeus(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)

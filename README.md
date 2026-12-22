@@ -107,6 +107,14 @@
   `check-host.net` به درگاه ۴۴۳ تست می‌شود؛ آن‌هایی که از دست‌کم ۶ نقطه جواب دادند و سریع‌تر
   بودند در `cf-ips.json` (و `cf-ips.txt`) روی برنچ `sub` می‌مانند. ربات با دکمهٔ
   «☁️ آی‌پی تمیز CF» یا دستور `/cf` سریع‌ترین‌ها را می‌دهد.
+- **نصب پنل زئوس:** دکمهٔ «🛠 نصب پنل زئوس» (یا دستور `/zeus`) پنل
+  [panel-zeus/Z-E-U-S](https://github.com/panel-zeus/Z-E-U-S) را از گیت‌هاب روی اکانت کلادفلر
+  خودِ کاربر نصب می‌کند: با توکن او یک دیتابیس D1 به نام `zeus-panel` می‌سازد، `Source.js` را
+  به‌عنوان ورکر `zeus-panel` با بایند `DB` آپلود می‌کند و مسیر `workers.dev` را روشن می‌کند
+  ([zeus.py](zeus.py)). توکن لازم دارد: Account › Workers Scripts › Edit، Account › D1 › Edit و
+  Account › Account Settings › Read. ربات پیام توکن را بعد از خواندن پاک می‌کند و توکن را
+  جایی ذخیره نمی‌کند. آدرس پنل `https://zeus-panel.<زیردامنهٔ>.workers.dev` می‌شود و بار اول
+  رمز مدیریتی را خود کاربر می‌گذارد.
 
 ## اجرای روی هر هاست دیگر
 
@@ -126,6 +134,7 @@ health.py                       تست سریع TCP سرورهای هر کانف
 proxytest.py                    تست واقعی ترافیک با xray (URI → outbound + socks)
 geoip.py                         تشخیص کشور (آمریکا) از روی آی‌پی سرور هر کانفیگ
 cfip.py                          تست آی‌پی‌های کلادفلر از نقطه‌های ایران (check-host.net)
+zeus.py                          نصب پنل زئوس روی Cloudflare Workers با توکن کاربر
 .github/workflows/bot.yml       اجرای زمان‌بندی‌شدهٔ ربات روی GitHub Actions
 .github/workflows/refresh.yml   ساخت و انتشار ساب «فقط عبورکرده‌ها» روی برنچ sub
 .github/workflows/selftest.yml  تست سینتکس و سالم بودن منابع در هر پوش
