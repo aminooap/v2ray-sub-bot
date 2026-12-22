@@ -27,10 +27,13 @@ jobs:
         with:
           python-version: "3.12"
 
+      # نسخهٔ xray عمداً ثابت است: نسخهٔ تازهٔ «latest» ممکن است تست را خراب کند
       - name: نصب xray
+        env:
+          XRAY_VERSION: v26.11.9
         run: |
           set -e
-          curl -fsSL -o xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          curl -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip"
           mkdir -p bin
           unzip -oq xray.zip -d bin
           chmod +x bin/xray

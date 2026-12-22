@@ -400,6 +400,7 @@ def _run_batch(
                     )
                 return []
             if not _wait_port(base_port):
+                print(f"⚠️ xray روی پورت {base_port} بالا نیامد.", flush=True)
                 return []
             results = asyncio.run(_probe_ports(len(outbounds), timeout, base_port))
             return [uri for uri, passed in zip(uris, results) if passed]
