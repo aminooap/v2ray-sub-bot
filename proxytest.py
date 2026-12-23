@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 BASE_PORT = 21000
 PORT_STEP = 1000  # هر پروسهٔ xray یک بستهٔ پورت جداگانه دارد
 WORKERS = 3  # چند پروسهٔ xray هم‌زمان (۳ برابر سریع‌تر)
+MAX_TIME = 4.0  # ثانیه؛ کانفیگی که دیرتر جواب دهد کنار می‌رود («پینگ می‌دهد ولی کار نمی‌کند»)
 ALLOWED_NETWORKS = {"tcp", "ws", "grpc", "http", "h2", "httpupgrade"}
 
 TEST_HOST = "cp.cloudflare.com"
@@ -301,7 +302,9 @@ def _build_config(outbounds: list, base_port: int = BASE_PORT) -> dict:
     }
 
 
-async def _socks_request(port: int, timeout: float) -> bool:
+async def _socks_request(port: int, timeout: float):
+    """زمان پاسخ درخواست HTTP از داخل تونل (ثانیه)؛ None یعنی عبور نکرد."""
+    started = time.monotonic()
     writer = None
     try:
         reader, writer = await asyncio.wait_for(
@@ -310,7 +313,7 @@ async def _socks_request(port: int, timeout: float) -> bool:
         writer.write(b"\x05\x01\x00")
         await writer.drain()
         if await asyncio.wait_for(reader.readexactly(2), timeout=timeout) != b"\x05\x00":
-            return False
+            return None
 
         host = TEST_HOST.encode()
         writer.write(b"\x05\x01\x00\x03" + bytes([len(host)]) + host + (80).to_bytes(2, "big"))
@@ -318,7 +321,7 @@ async def _socks_request(port: int, timeout: float) -> bool:
 
         head = await asyncio.wait_for(reader.readexactly(4), timeout=timeout)
         if head[1] != 0:
-            return False
+            return None
         address_type = head[3]
         if address_type == 1:
             await reader.readexactly(4)
@@ -340,9 +343,11 @@ async def _socks_request(port: int, timeout: float) -> bool:
 
         response = await asyncio.wait_for(reader.read(512), timeout=timeout)
         status_line = response.split(b"\r\n", 1)[0]
-        return b" 204" in status_line or b" 200" in status_line
+        if b" 204" in status_line or b" 200" in status_line:
+            return time.monotonic() - started
+        return None
     except Exception:  # noqa: BLE001
-        return False
+        return None
     finally:
         if writer is not None:
             try:
@@ -403,7 +408,11 @@ def _run_batch(
                 print(f"⚠️ xray روی پورت {base_port} بالا نیامد.", flush=True)
                 return []
             results = asyncio.run(_probe_ports(len(outbounds), timeout, base_port))
-            return [uri for uri, passed in zip(uris, results) if passed]
+            return [
+                uri
+                for uri, spent in zip(uris, results)
+                if spent is not None and spent <= MAX_TIME
+            ]
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -425,8 +434,13 @@ def test_uris(
     timeout: float = 8.0,
     limit: int = 4000,
     workers: int = WORKERS,
+    confirm: bool = True,
 ):
-    """کانفیگ‌هایی که ترافیک واقعی را عبور می‌دهند (چند پروسهٔ xray هم‌زمان)."""
+    """کانفیگ‌هایی که ترافیک واقعی را عبور می‌دهند (چند پروسهٔ xray هم‌زمان).
+
+    هر کانفیگ باید سریع (زیر MAX_TIME) جواب دهد و اگر confirm باشد، بار دوم هم
+    تست می‌شود تا ناپایدارها («پینگ می‌دهد ولی کار نمی‌کند») کنار بروند.
+    """
     candidates = uris[:limit]
     total = len(candidates)
     passed = []
@@ -473,4 +487,16 @@ def test_uris(
 
     if skipped[0]:
         print(f"قابل تست نبود (هیستریا/tuic/ssr/پلاگین/شبکهٔ پشتیبانی‌نشده): {skipped[0]:,}")
+
+    if confirm and passed:
+        print(f"تست دوبارهٔ {len(passed):,} کانفیگ عبورکرده تا ناپایدارها کنار بروند…", flush=True)
+        passed = test_uris(
+            xray_bin,
+            passed,
+            batch_size=batch_size,
+            timeout=timeout,
+            limit=len(passed),
+            workers=workers,
+            confirm=False,
+        )
     return passed

@@ -19,14 +19,11 @@ CHANNEL_URL = "https://t.me/s/{channel}"
 # کانال‌های عمومیِ کانفیگ‌پخش‌کن؛ هر کدام را خواستی اضافه/کم کن
 CHANNELS = [
     "freeconfigira",
-    "v2rayng_channel_vpn",
-    "ConfingV2RaayNG",
-    "ev2rayy",
-    "v2rayNGconfig",
-    "V2rayHapp",
     "Kurd_V2rayng",
-    "v2rayNG_VPN",
+    "ConfingV2RaayNG",
     "v2ray_configs_pool",
+    "v2rayfree",
+    "ev2rayy",
 ]
 
 SCHEMES = (
@@ -104,9 +101,23 @@ def channel_configs(channel: str) -> list:
     return found
 
 
+def channel_list() -> list:
+    """کانال‌های CHANNELS به‌علاوهٔ کانال‌های فایل tg-channels.txt (هر خط یکی، بدون @)."""
+    names = [str(name).strip().lstrip("@") for name in CHANNELS if str(name).strip()]
+    try:
+        with open("tg-channels.txt", "r", encoding="utf-8") as handle:
+            for line in handle:
+                name = line.split("#", 1)[0].strip().lstrip("@")
+                if name and name not in names:
+                    names.append(name)
+    except OSError:
+        pass
+    return names
+
+
 def collect(limit: int = 400, channels=None, log=print) -> list:
     """کانفیگ‌های تازه‌ترین پیام‌های همهٔ کانال‌ها، بی‌تکراری و با ترتیب تازه‌ها اول."""
-    channels = list(channels or CHANNELS)
+    channels = list(channels or channel_list())
     merged = []
     seen = set()
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(channels)))) as pool:
