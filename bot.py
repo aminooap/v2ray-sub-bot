@@ -28,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cfip
 import geoip
 import proxytest
+import tgchan
 import zeus
 from health import check_endpoints, endpoint_of
 
@@ -48,6 +49,9 @@ CF_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/cf-ips.js
 ZEUS_REPO = "https://github.com/panel-zeus/Z-E-U-S"
 ZEUS_BOT = "https://t.me/ZEUS_PANEL_BOT"
 WAITING_TOKEN: set = set()
+
+# ساب «کانفیگ تلگرامی»: تازه‌ترین کانفیگ‌های کانال‌های رایگان که ترافیک را عبور دادند
+TG_SUB_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-tg.txt"
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -330,7 +334,10 @@ def main_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -347,9 +354,10 @@ def result_keyboard():
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
             [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -365,7 +373,10 @@ def buy_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -381,7 +392,10 @@ def us_keyboard():
                 {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -397,7 +411,29 @@ def cf_keyboard():
                 {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
+        ]
+    }
+
+
+def tgchan_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+            [
+                {"text": "🇺🇸 ساب آمریکا", "callback_data": "us"},
+                {"text": "☁️ آی‌پی تمیز CF", "callback_data": "cf"},
+            ],
+            [
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -537,6 +573,40 @@ def cf_text() -> str:
     return "\n".join(lines)
 
 
+def tgchan_text() -> str:
+    """پیام کانفیگ‌های تلگرامی؛ تعداد کانفیگ‌ها از خود فایل خوانده می‌شود."""
+    count = None
+    problem = None
+    try:
+        data, _last_modified = http_get(TG_SUB_URL, timeout=25, retries=2)
+        count = sum(1 for line in data.decode("utf-8", "ignore").splitlines() if "://" in line)
+    except urllib.error.HTTPError as exc:
+        problem = f"HTTP {exc.code}"
+        print(f"خواندن ساب تلگرامی ناموفق: HTTP {exc.code} {exc.reason}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        problem = exc.__class__.__name__
+        print(f"خواندن ساب تلگرامی ناموفق: {exc}", file=sys.stderr)
+
+    lines = [
+        f"📲 <b>کانفیگ تلگرامی</b>  ·  {stamp()}",
+        "<blockquote>تازه‌ترین کانفیگ‌های کانال‌های رایگان تلگرامی؛ قبل از فرستادن با xray "
+        "تست می‌شوند و فقط آن‌هایی می‌مانند که ترافیک را عبور دهند.</blockquote>",
+        "",
+    ]
+    if count:
+        lines.append(f"📊  <b>{count:,}</b> کانفیگ سالم از کانال‌ها")
+    elif count == 0:
+        lines.append("🕒 این بار هیچ کانفیگ کانال‌ها تست را نگذراند؛ اجرای بعدی دوباره امتحان می‌کند.")
+    elif problem == "HTTP 404":
+        lines.append("🕒 هنوز ساخته نشده؛ اجرای بعدیِ تست (هر ۴ ساعت) این فایل را می‌سازد.")
+    lines.append(f"<code>{html.escape(TG_SUB_URL)}</code>")
+    if problem and problem != "HTTP 404":
+        lines.append(f"<i>خواندن فایل ناموفق: {html.escape(problem)}</i>")
+    lines.append("")
+    lines.append("<blockquote>در v2rayNG: Subscriptions → ➕ → لینک را بچسبان</blockquote>")
+    return "\n".join(lines)
+
+
 def zeus_text() -> str:
     return (
         "🛠 <b>نصب پنل زئوس</b>\n"
@@ -651,6 +721,7 @@ def usage_text() -> str:
         "📥 دریافت ساب‌ها — فهرست ساب‌های تست‌شده\n"
         "🇺🇸 ساب آمریکا — فقط سرورهای آمریکا\n"
         "☁️ آی‌پی تمیز CF — آی‌پی‌های کلادفلر تست‌شده از ایران\n"
+        "📲 کانفیگ تلگرامی — تازه‌ترین کانفیگ‌های کانال‌های رایگان\n"
         "🛠 نصب پنل زئوس — نصب پنل زئوس روی ورکر کلادفلر خودت\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
@@ -719,6 +790,20 @@ def send_cf(token: str, chat_id) -> None:
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
             "reply_markup": cf_keyboard(),
+        },
+    )
+
+
+def send_tgchan(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": tgchan_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": tgchan_keyboard(),
         },
     )
 
@@ -848,6 +933,10 @@ def handle_update(token: str, update: dict) -> None:
             ack(token, callback["id"])
             send_zeus(token, chat_id)
             return
+        if action == "tgc":
+            ack(token, callback["id"])
+            send_tgchan(token, chat_id)
+            return
         if action == "zeus_token":
             ack(token, callback["id"])
             WAITING_TOKEN.add(chat_id)
@@ -909,6 +998,8 @@ def handle_update(token: str, update: dict) -> None:
         send_cf(token, chat_id)
     elif command in ("/zeus", "/zeus_panel", "/panel"):
         send_zeus(token, chat_id)
+    elif command in ("/tg", "/tgchan", "/telegram"):
+        send_tgchan(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)
@@ -1036,15 +1127,15 @@ def write_cf(out_dir: str, payload: dict) -> None:
     )
 
 
-def keep_old_cf(out_dir: str) -> None:
-    """اگر تست کلادفلر نتیجه نداد، لیست قبلیِ برنچ sub را نگه می‌دارد تا پاک نشود."""
+def keep_old_sub(out_dir: str, names) -> None:
+    """فایل‌های قبلیِ برنچ sub را می‌آورد تا وقتی خروجی خالی است پاک نشوند."""
     repo = os.environ.get("GITHUB_REPOSITORY") or "aminooap/v2ray-sub-bot"
     base = f"https://raw.githubusercontent.com/{repo}/sub"
-    for name in ("cf-ips.txt", "cf-ips.json"):
+    for name in names:
         try:
             data, _last_modified = http_get(f"{base}/{name}", timeout=20, retries=1)
         except Exception as exc:  # noqa: BLE001
-            print(f"  (لیست قبلی {name} نرسید: {exc})", file=sys.stderr)
+            print(f"  (فایل قبلی {name} نرسید: {exc})", file=sys.stderr)
             continue
         with open(os.path.join(out_dir, name), "wb") as handle:
             handle.write(data)
@@ -1106,7 +1197,27 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
         write_cf(out_dir, payload_cf)
     else:
         print("⚠️ آی‌پی تمیز کلادفلر پیدا نشد؛ لیست قبلی نگه داشته شد.", file=sys.stderr)
-        keep_old_cf(out_dir)
+        keep_old_sub(out_dir, ("cf-ips.txt", "cf-ips.json"))
+
+    # کانفیگ‌های تازهٔ کانال‌های رایگان تلگرامی: اول با xray تست، بعد در ساب
+    try:
+        tg_configs = tgchan.collect()
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️ خواندن کانال‌های تلگرامی خطا داد: {exc}", file=sys.stderr)
+        tg_configs = []
+    tg_passed = []
+    if tg_configs:
+        if xray_bin and os.path.exists(xray_bin):
+            tg_passed = proxytest.test_uris(xray_bin, tg_configs, limit=len(tg_configs))
+        else:
+            tg_passed = tg_configs
+        print(f"کانفیگ تلگرامی عبور کرد: {len(tg_passed):,} از {len(tg_configs):,}")
+    if tg_passed:
+        write_sub(out_dir, "healthy-tg", tg_passed)
+        print(f"کانفیگ تلگرامی: {len(tg_passed):,} → {out_dir}/healthy-tg.txt")
+    else:
+        print("⚠️ کانفیگ تلگرامی سالمی پیدا نشد؛ فایل قبلی نگه داشته شد.", file=sys.stderr)
+        keep_old_sub(out_dir, ("healthy-tg.txt", "healthy-tg-base64.txt"))
     return 0
 
 

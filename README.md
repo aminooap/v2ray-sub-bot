@@ -115,6 +115,12 @@
   Account › Account Settings › Read. ربات پیام توکن را بعد از خواندن پاک می‌کند و توکن را
   جایی ذخیره نمی‌کند. آدرس پنل `https://zeus-panel.<زیردامنهٔ>.workers.dev` می‌شود و بار اول
   رمز مدیریتی را خود کاربر می‌گذارد.
+- **کانفیگ تلگرامی:** دکمهٔ «📲 کانفیگ تلگرامی» (یا دستور `/tg`) تازه‌ترین کانفیگ‌های کانال‌های
+  رایگان تلگرامی را از صفحهٔ پیش‌نمایش عمومی (`t.me/s/<کانال>`) می‌خواند، با xray تست
+  می‌کند و فقط آن‌هایی که ترافیک را عبور داده‌اند در `healthy-tg.txt` می‌گذارد
+  ([tgchan.py](tgchan.py)):
+  `https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-tg.txt`
+  فهرست کانال‌ها بالای `tgchan.py` در `CHANNELS` است؛ هر کانال را خواستی اضافه/کم کن.
 
 ## اجرای روی هر هاست دیگر
 
@@ -135,6 +141,7 @@ proxytest.py                    تست واقعی ترافیک با xray (URI �
 geoip.py                         تشخیص کشور (آمریکا) از روی آی‌پی سرور هر کانفیگ
 cfip.py                          تست آی‌پی‌های کلادفلر از نقطه‌های ایران (check-host.net)
 zeus.py                          نصب پنل زئوس روی Cloudflare Workers با توکن کاربر
+tgchan.py                        تازه‌ترین کانفیگ‌های کانال‌های رایگان تلگرامی (t.me/s)
 .github/workflows/bot.yml       اجرای زمان‌بندی‌شدهٔ ربات روی GitHub Actions
 .github/workflows/refresh.yml   ساخت و انتشار ساب «فقط عبورکرده‌ها» روی برنچ sub
 .github/workflows/selftest.yml  تست سینتکس و سالم بودن منابع در هر پوش

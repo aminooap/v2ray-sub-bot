@@ -48,7 +48,7 @@ jobs:
         run: |
           set -e
           changed=0
-          for name in healthy.txt healthy-us.txt cf-ips.txt; do
+          for name in healthy.txt healthy-us.txt healthy-tg.txt cf-ips.txt; do
             url="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/sub/${name}"
             if curl -fsSL "$url" -o "/tmp/old-${name}" && cmp -s "/tmp/old-${name}" "build/${name}"; then
               echo "${name}: تغییری نبود"
@@ -64,7 +64,7 @@ jobs:
           git init -q -b sub
           git config user.name "v2ray-sub-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for name in healthy.txt healthy-base64.txt healthy-us.txt healthy-us-base64.txt cf-ips.txt cf-ips.json; do
+          for name in healthy.txt healthy-base64.txt healthy-us.txt healthy-us-base64.txt healthy-tg.txt healthy-tg-base64.txt cf-ips.txt cf-ips.json; do
             if [ -f "$name" ]; then git add "$name"; fi
           done
           git commit -q -m "refresh $(date -u +%Y-%m-%dT%H:%MZ)"
