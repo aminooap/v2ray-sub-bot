@@ -120,9 +120,11 @@
   می‌کند و فقط آن‌هایی که ترافیک را عبور داده‌اند در `healthy-tg.txt` می‌گذارد
   ([tgchan.py](tgchan.py)):
   `https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-tg.txt`
-  فهرست کانال‌ها در `CHANNELS` بالای `tgchan.py` است و کانال‌های تازه را در
-  [tg-channels.txt](tg-channels.txt) (هر خط یکی، بدون @) بنویس. کانال باید کانفیگ را در
-  متن پیام بگذارد (نه عکس/فایل) و «پیش‌نمایش عمومی» داشته باشد.
+  فهرست کانال‌ها در `CHANNELS` بالای `tgchan.py` است — همان ۸۶ کانالِ مخزن
+  [MhdiTaheri/V2rayCollector_Py](https://github.com/MhdiTaheri/V2rayCollector_Py) — و
+  کانال‌های تازه را در [tg-channels.txt](tg-channels.txt) (هر خط یکی، بدون @) بنویس. کانال
+  باید کانفیگ را در متن پیام بگذارد (نه عکس/فایل) و «پیش‌نمایش عمومی» داشته باشد. از هر
+  کانال به‌نوبت کانفیگ برداشته می‌شود تا هیچ کانالی سهم کمتری نگیرد.
 - **پروکسی تلگرام:** دکمهٔ «📶 پروکسی تلگرام» (یا دستور `/proxy`) تازه‌ترین پروکسی‌های
   MTProto کانال‌های عمومی (`t.me/proxy?server=…&port=…&secret=…`) را از `proxyfree` و
   `outlineOpenKey` می‌گیرد و اتصال هر کدام را از ۸ نقطهٔ ایران در `check-host.net` می‌سنجد؛
