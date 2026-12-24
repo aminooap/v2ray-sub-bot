@@ -21,7 +21,10 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py zeus.py tgchan.py
+        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py zeus.py tgchan.py mtproto.py
+
+      - name: تست پروکسی تلگرام
+        run: python -c "import mtproto; p = mtproto.collect(); print('پروکسی تلگرام:', len(p), p[:1]); assert len(p) > 0, p"
 
       - name: تست کانال‌های تلگرامی
         run: python -c "import tgchan; l = tgchan.channel_list(); c = tgchan.collect(); print('کانال‌ها:', l); print('کانفیگ تلگرامی:', len(c)); assert len(c) > 0, c"

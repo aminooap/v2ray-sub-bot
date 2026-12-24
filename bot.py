@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cfip
 import geoip
+import mtproto
 import proxytest
 import tgchan
 import zeus
@@ -52,6 +53,9 @@ WAITING_TOKEN: set = set()
 
 # ساب «کانفیگ تلگرامی»: تازه‌ترین کانفیگ‌های کانال‌های رایگان که ترافیک را عبور دادند
 TG_SUB_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-tg.txt"
+
+# پروکسی‌های تلگرام (MTProto) تست‌شده از نقطه‌های ایران
+PROXY_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/tg-proxies.json"
 
 # ---------------------------------------------------------------------------
 # منابع: هر مخزنی که فایل ساب (متن ساده یا base64) منتشر می‌کند را اینجا اضافه کن.
@@ -336,8 +340,9 @@ def main_keyboard():
             ],
             [
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -357,6 +362,7 @@ def result_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
+            [{"text": "📶 پروکسی تلگرام", "callback_data": "mtp"}],
             [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
@@ -375,8 +381,9 @@ def buy_keyboard():
             ],
             [
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -394,8 +401,9 @@ def us_keyboard():
             ],
             [
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -413,8 +421,9 @@ def cf_keyboard():
             ],
             [
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
 
@@ -432,7 +441,23 @@ def tgchan_keyboard():
             ],
             [
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
-                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
+            ],
+            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+        ]
+    }
+
+
+def proxy_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
         ]
     }
@@ -570,6 +595,58 @@ def cf_text() -> str:
         lines.append("🕒 هنوز ساخته نشده؛ اجرای بعدیِ تست (هر ۴ ساعت) این لیست را می‌سازد.")
     if problem and problem != "HTTP 404":
         lines.append(f"<i>خواندن لیست ناموفق: {html.escape(problem)}</i>")
+    return "\n".join(lines)
+
+
+def proxy_text() -> str:
+    """پیام پروکسی‌های تلگرام؛ لیست تازه از برنچ sub خوانده می‌شود."""
+    proxies = None
+    nodes = 8
+    problem = None
+    try:
+        data, _last_modified = http_get(PROXY_URL, timeout=25, retries=2)
+        payload = json.loads(data.decode("utf-8", "ignore"))
+        proxies = payload.get("proxies") or []
+        nodes = int(payload.get("nodes") or 8)
+    except urllib.error.HTTPError as exc:
+        problem = f"HTTP {exc.code}"
+        print(f"خواندن پروکسی‌ها ناموفق: HTTP {exc.code} {exc.reason}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        problem = exc.__class__.__name__
+        print(f"خواندن پروکسی‌ها ناموفق: {exc}", file=sys.stderr)
+
+    lines = [
+        f"📶 <b>پروکسی تلگرام</b>  ·  {stamp()}",
+        f"<blockquote>تازه‌ترین پروکسی‌های MTProto کانال‌ها که از نقطه‌های ایران جواب دادند؛ "
+        "روی هر کدام بزنی تلگرام می‌پرسد «Add proxy».</blockquote>",
+        "",
+    ]
+    if proxies:
+        for item in proxies[:15]:
+            link = html.escape(str(item.get("link") or ""))
+            name = html.escape(f"{item.get('server')}:{item.get('port')}")
+            ok = item.get("ok")
+            took = item.get("time")
+            details = []
+            if took is not None:
+                details.append(f"{float(took) * 1000:.0f}ms")
+            if ok:
+                details.append(f"{ok}/{nodes}")
+            suffix = f"  ·  {' · '.join(details)}" if details else ""
+            if link:
+                lines.append(f'<a href="{link}">{name}</a>{suffix}')
+            else:
+                lines.append(f"<code>{name}</code>{suffix}")
+        if len(proxies) > 15:
+            lines.append(f"<i>و {len(proxies) - 15:,} پروکسی دیگر در فایل tg-proxies.json</i>")
+        lines.append("")
+        lines.append("<blockquote>پینگ از نقطه‌های ایران (تهران، اصفهان، شیراز، قم) اندازه‌گیری شده است.</blockquote>")
+    elif proxies == []:
+        lines.append("🕒 این بار پروکسی‌ای در کانال‌ها جواب نداد؛ اجرای بعدی دوباره امتحان می‌کند.")
+    elif problem == "HTTP 404":
+        lines.append("🕒 هنوز ساخته نشده؛ اجرای بعدیِ تست (هر ۴ ساعت) این فایل را می‌سازد.")
+    if problem and problem != "HTTP 404":
+        lines.append(f"<i>خواندن فایل ناموفق: {html.escape(problem)}</i>")
     return "\n".join(lines)
 
 
@@ -722,6 +799,7 @@ def usage_text() -> str:
         "🇺🇸 ساب آمریکا — فقط سرورهای آمریکا\n"
         "☁️ آی‌پی تمیز CF — آی‌پی‌های کلادفلر تست‌شده از ایران\n"
         "📲 کانفیگ تلگرامی — تازه‌ترین کانفیگ‌های کانال‌های رایگان\n"
+        "📶 پروکسی تلگرام — پروکسی‌های MTProto تست‌شده از ایران\n"
         "🛠 نصب پنل زئوس — نصب پنل زئوس روی ورکر کلادفلر خودت\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
@@ -804,6 +882,20 @@ def send_tgchan(token: str, chat_id) -> None:
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
             "reply_markup": tgchan_keyboard(),
+        },
+    )
+
+
+def send_proxy(token: str, chat_id) -> None:
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": proxy_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": proxy_keyboard(),
         },
     )
 
@@ -937,6 +1029,10 @@ def handle_update(token: str, update: dict) -> None:
             ack(token, callback["id"])
             send_tgchan(token, chat_id)
             return
+        if action == "mtp":
+            ack(token, callback["id"])
+            send_proxy(token, chat_id)
+            return
         if action == "zeus_token":
             ack(token, callback["id"])
             WAITING_TOKEN.add(chat_id)
@@ -1000,6 +1096,8 @@ def handle_update(token: str, update: dict) -> None:
         send_zeus(token, chat_id)
     elif command in ("/tg", "/tgchan", "/telegram"):
         send_tgchan(token, chat_id)
+    elif command in ("/proxy", "/proxies", "/mtproto"):
+        send_proxy(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)
@@ -1218,6 +1316,20 @@ def refresh(out_dir: str, limit: int = 2000) -> int:
     else:
         print("⚠️ کانفیگ تلگرامی سالمی پیدا نشد؛ فایل قبلی نگه داشته شد.", file=sys.stderr)
         keep_old_sub(out_dir, ("healthy-tg.txt", "healthy-tg-base64.txt"))
+
+    # پروکسی‌های تازهٔ تلگرام (MTProto) که از نقطه‌های ایران وصل می‌شوند
+    try:
+        payload_proxy = mtproto.scan()
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️ تست پروکسی تلگرام خطا داد: {exc}", file=sys.stderr)
+        payload_proxy = {"nodes": 8, "need": 2, "proxies": []}
+    if payload_proxy.get("proxies"):
+        with open(os.path.join(out_dir, "tg-proxies.json"), "w", encoding="utf-8") as handle:
+            json.dump(payload_proxy, handle, ensure_ascii=False)
+        print(f"پروکسی تلگرام: {len(payload_proxy['proxies']):,} → {out_dir}/tg-proxies.json")
+    else:
+        print("⚠️ پروکسی تلگرام سالمی پیدا نشد؛ فایل قبلی نگه داشته شد.", file=sys.stderr)
+        keep_old_sub(out_dir, ("tg-proxies.json",))
     return 0
 
 
