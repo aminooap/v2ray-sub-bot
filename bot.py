@@ -15,18 +15,22 @@ from __future__ import annotations
 import argparse
 import base64
 import html
+import http.client
 import json
 import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import cfip
 import geoip
+import insta
 import mtproto
 import proxytest
 import tgchan
@@ -50,6 +54,9 @@ CF_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/cf-ips.js
 ZEUS_REPO = "https://github.com/panel-zeus/Z-E-U-S"
 ZEUS_BOT = "https://t.me/ZEUS_PANEL_BOT"
 WAITING_TOKEN: set = set()
+
+# گفتگوهایی که منتظر لینک پست اینستاگرام هستند
+WAITING_LINK: set = set()
 
 # ساب «کانفیگ تلگرامی»: تازه‌ترین کانفیگ‌های کانال‌های رایگان که ترافیک را عبور دادند
 TG_SUB_URL = "https://raw.githubusercontent.com/aminooap/v2ray-sub-bot/sub/healthy-tg.txt"
@@ -322,6 +329,96 @@ def tg(token: str, method: str, payload: dict | None = None, http_timeout: int =
     return data.get("result")
 
 
+class _MultipartBody:
+    """بدنهٔ multipart که فایل را تکه‌تکه می‌خواند (برای آپلود کلیپ اینستاگرام)."""
+
+    def __init__(self, path: str, head: bytes, tail: bytes):
+        self.head = head
+        self.tail = tail
+        self.handle = open(path, "rb")
+        self.stage = 0
+        self.length = len(head) + os.path.getsize(path) + len(tail)
+
+    def read(self, amt: int = 65536) -> bytes:
+        while self.stage < 3:
+            if self.stage == 0:
+                self.stage = 1
+                if self.head:
+                    return self.head
+            if self.stage == 1:
+                chunk = self.handle.read(amt if amt and amt > 0 else 65536)
+                if chunk:
+                    return chunk
+                self.stage = 2
+            if self.stage == 2:
+                self.stage = 3
+                if self.tail:
+                    return self.tail
+        return b""
+
+    def close(self) -> None:
+        self.handle.close()
+
+
+def tg_upload(
+    token: str,
+    method: str,
+    fields: dict,
+    file_field: str,
+    file_path: str,
+    file_name: str,
+    content_type: str,
+    http_timeout: int = 300,
+):
+    """فرستادن فایل به تلگرام به‌صورت multipart (sendVideo/sendPhoto)."""
+    boundary = "----v2ray" + uuid.uuid4().hex
+    lines = []
+    for name, value in fields.items():
+        lines.append(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        )
+    head = b"".join(lines) + (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; '
+        f'filename="{file_name}"\r\nContent-Type: {content_type}\r\n\r\n'
+    ).encode()
+    tail = f"\r\n--{boundary}--\r\n".encode()
+
+    body = _MultipartBody(file_path, head, tail)
+    connection = http.client.HTTPSConnection("api.telegram.org", timeout=http_timeout)
+    try:
+        connection.request(
+            "POST",
+            f"/bot{token}/{method}",
+            body=body,
+            headers={
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Content-Length": str(body.length),
+                "User-Agent": USER_AGENT,
+            },
+        )
+        response = connection.getresponse()
+        raw = response.read().decode("utf-8", "ignore")
+        code = response.status
+    except Exception as exc:  # noqa: BLE001 - قطع اتصال وسط آپلود
+        raise TelegramError(method, 0, str(exc), {}) from exc
+    finally:
+        body.close()
+        connection.close()
+
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = {"ok": False, "error_code": code, "description": raw[:300]}
+    if not data.get("ok"):
+        raise TelegramError(
+            method,
+            int(data.get("error_code") or code or 0),
+            str(data.get("description") or ""),
+            data.get("parameters") or {},
+        )
+    return data.get("result")
+
+
 # ---------------------------------------------------------------------------
 # متن‌ها و دکمه‌ها
 # ---------------------------------------------------------------------------
@@ -342,7 +439,10 @@ def main_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -362,7 +462,10 @@ def result_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
-            [{"text": "📶 پروکسی تلگرام", "callback_data": "mtp"}],
+            [
+                {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+            ],
             [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
         ]
     }
@@ -383,7 +486,10 @@ def buy_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -403,7 +509,10 @@ def us_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -423,7 +532,10 @@ def cf_keyboard():
                 {"text": "📲 کانفیگ تلگرامی", "callback_data": "tgc"},
                 {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -443,7 +555,10 @@ def tgchan_keyboard():
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
                 {"text": "📶 پروکسی تلگرام", "callback_data": "mtp"},
             ],
-            [{"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"}],
+            [
+                {"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"},
+                {"text": "🛠 نصب پنل زئوس", "callback_data": "zeus"},
+            ],
         ]
     }
 
@@ -459,6 +574,19 @@ def proxy_keyboard():
                 {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
                 {"text": "🛒 خرید ساب اختصاصی", "callback_data": "buy"},
             ],
+            [{"text": "📥 دانلودر اینستاگرام", "callback_data": "ig"}],
+        ]
+    }
+
+
+def insta_keyboard():
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "📥 دیدن ساب‌ها", "callback_data": "get"},
+                {"text": "🏠 شروع", "callback_data": "home"},
+            ],
+            [{"text": "📶 پروکسی تلگرام", "callback_data": "mtp"}],
         ]
     }
 
@@ -490,6 +618,160 @@ def zeus_done_keyboard(url: str):
         ]
     )
     return {"inline_keyboard": rows}
+
+
+def insta_text() -> str:
+    return (
+        "📥 <b>دانلودر اینستاگرام</b>\n"
+        "<blockquote>لینک ریلز یا پست اینستاگرام را کپی کن و همین‌جا بفرست؛ کلیپ را "
+        "داخل همین ربات تحویل می‌گیری.</blockquote>\n"
+        "\n"
+        "🔗 نمونهٔ لینک:\n"
+        "<code>https://www.instagram.com/reel/XXXXXXXXXXX/</code>\n"
+        "<i>ریلز، پست و igTV (لینک <code>/p/</code> و <code>/tv/</code>) هر سه کار می‌کنند؛ "
+        "پست عکس هم به‌صورت عکس فرستاده می‌شود.</i>\n"
+        "\n"
+        "📦 سقف حجم فایل ۵۰ مگابایت است (محدودیت خود تلگرام).\n"
+        "<i>فقط پست‌های عمومی؛ پست خصوصی و استوری دانلود نمی‌شود.</i>"
+    )
+
+
+def insta_wait_text() -> str:
+    return (
+        "⏳ <b>در حال دانلود…</b>\n"
+        "<blockquote>صفحهٔ پست و فایل کلیپ از اینستاگرام گرفته می‌شود؛ چند ثانیه طول می‌کشد.</blockquote>"
+    )
+
+
+def insta_caption(info: dict) -> str:
+    """زیرنویس کلیپ: کپشن خود پست (کوتاه‌شده) + لینک اصلی."""
+    caption = (info.get("caption") or "").strip()
+    if len(caption) > 700:
+        caption = caption[:700].rstrip() + "…"
+    lines = []
+    if caption:
+        lines.append(html.escape(caption))
+        lines.append("")
+    kind = "reel" if info.get("kind") == "video" else "p"
+    lines.append(f"🔗 https://www.instagram.com/{kind}/{info.get('code')}/")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# دانلود اینستاگرام
+# ---------------------------------------------------------------------------
+
+
+def send_insta_help(token: str, chat_id, wait: bool = True) -> None:
+    if wait:  # پیام بعدی کاربر لینک اینستاگرام حساب می‌شود
+        WAITING_LINK.add(chat_id)
+    tg(
+        token,
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": insta_text(),
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": insta_keyboard(),
+        },
+    )
+
+
+def handle_insta_link(token: str, chat_id, text: str) -> None:
+    """لینک پست را دانلود می‌کند و فایل را در همان چت می‌فرستد."""
+    WAITING_LINK.discard(chat_id)
+    found = insta.parse(text)
+    if not found:
+        tg(
+            token,
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "❌ این لینک پست اینستاگرام نبود.\n"
+                "<i>لینکی مثل <code>instagram.com/reel/…</code> بفرست.</i>",
+                "parse_mode": "HTML",
+                "reply_markup": insta_keyboard(),
+            },
+        )
+        return
+
+    tg(token, "sendChatAction", {"chat_id": chat_id, "action": "upload_video"})
+    status = tg(
+        token,
+        "sendMessage",
+        {"chat_id": chat_id, "text": insta_wait_text(), "parse_mode": "HTML"},
+    )
+    status_id = (status or {}).get("message_id")
+
+    path = ""
+    try:
+        info = insta.media(*found)
+        suffix = "." + info["ext"]
+        handle, path = tempfile.mkstemp(prefix="insta-", suffix=suffix)
+        os.close(handle)
+        insta.download(info["url"], path)
+
+        caption = insta_caption(info)
+        method = "sendVideo" if info["kind"] == "video" else "sendPhoto"
+        field = "video" if info["kind"] == "video" else "photo"
+        content_type = "video/mp4" if info["kind"] == "video" else "image/jpeg"
+        fields = {
+            "chat_id": str(chat_id),
+            "caption": caption,
+            "parse_mode": "HTML",
+        }
+        if info["kind"] == "video":
+            fields["supports_streaming"] = "true"
+        tg_upload(
+            token,
+            method,
+            fields,
+            field,
+            path,
+            f"instagram{suffix}",
+            content_type,
+        )
+    except insta.TooBig as exc:
+        print(f"فایل اینستاگرام بزرگ بود: {exc}", file=sys.stderr)
+        tg(
+            token,
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "⚠️ <b>فایل بزرگ‌تر از سقف تلگرام است</b>\n"
+                f"<blockquote>{html.escape(str(exc))}؛ تلگرام با ربات‌ها بیشتر از ۵۰ مگابایت "
+                "را قبول نمی‌کند.</blockquote>",
+                "parse_mode": "HTML",
+                "reply_markup": insta_keyboard(),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - هر خطای دانلود/آپلود یک‌جور گزارش می‌شود
+        print(f"دانلود اینستاگرام نشد: {exc}", file=sys.stderr)
+        tg(
+            token,
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": "❌ <b>دانلود نشد</b>\n"
+                f"<blockquote>{html.escape(str(exc))}</blockquote>\n"
+                "<i>اگر پست خصوصی یا حذف‌شده باشد همین خطا را می‌دهد. یک لینک دیگر "
+                "امتحان کن.</i>",
+                "parse_mode": "HTML",
+                "reply_markup": insta_keyboard(),
+            },
+        )
+    finally:
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        if status_id:  # پیام «در حال دانلود…» پاک می‌شود
+            try:
+                tg(token, "deleteMessage", {"chat_id": chat_id, "message_id": status_id})
+            except Exception as exc:  # noqa: BLE001
+                print(f"deleteMessage: {exc}", file=sys.stderr)
 
 
 def stamp() -> str:
@@ -800,6 +1082,7 @@ def usage_text() -> str:
         "☁️ آی‌پی تمیز CF — آی‌پی‌های کلادفلر تست‌شده از ایران\n"
         "📲 کانفیگ تلگرامی — تازه‌ترین کانفیگ‌های کانال‌های رایگان\n"
         "📶 پروکسی تلگرام — پروکسی‌های MTProto تست‌شده از ایران\n"
+        "📥 دانلودر اینستاگرام — لینک ریلز/پست را بفرست، کلیپ را بگیر\n"
         "🛠 نصب پنل زئوس — نصب پنل زئوس روی ورکر کلادفلر خودت\n"
         "🔄 تازه‌سازی — تست دوباره و گرفتن لیست نو\n"
         "🛒 ساب اختصاصی — خرید ساب شخصی\n"
@@ -1033,6 +1316,10 @@ def handle_update(token: str, update: dict) -> None:
             ack(token, callback["id"])
             send_proxy(token, chat_id)
             return
+        if action == "ig":
+            ack(token, callback["id"])
+            send_insta_help(token, chat_id)
+            return
         if action == "zeus_token":
             ack(token, callback["id"])
             WAITING_TOKEN.add(chat_id)
@@ -1068,6 +1355,13 @@ def handle_update(token: str, update: dict) -> None:
 
     command = text.split()[0].split("@")[0].lower()
 
+    # لینک اینستاگرام: بعد از دکمهٔ «📥 دانلودر اینستاگرام» یا هر لینکی که پست باشد
+    if not command.startswith("/") and (
+        insta.parse(text) or (chat_id in WAITING_LINK and not looks_like_token(text))
+    ):
+        handle_insta_link(token, chat_id, text)
+        return
+
     # توکن کلادفلر: بعد از دکمهٔ «🔑 فرستادن توکن» یا هر پیامی که شکل توکن است
     if not command.startswith("/") and (chat_id in WAITING_TOKEN or looks_like_token(text)):
         install_zeus(token, chat_id, text, message.get("message_id"))
@@ -1098,6 +1392,8 @@ def handle_update(token: str, update: dict) -> None:
         send_tgchan(token, chat_id)
     elif command in ("/proxy", "/proxies", "/mtproto"):
         send_proxy(token, chat_id)
+    elif command in ("/ig", "/insta", "/instagram", "/reels"):
+        send_insta_help(token, chat_id)
     elif command in ("/get", "/sub", "/new", "/refresh"):
         try:
             deliver(token, chat_id)

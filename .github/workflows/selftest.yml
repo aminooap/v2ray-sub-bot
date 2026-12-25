@@ -21,7 +21,70 @@ jobs:
           python-version: "3.12"
 
       - name: بررسی سینتکس
-        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py zeus.py tgchan.py mtproto.py
+        run: python -m py_compile bot.py health.py proxytest.py geoip.py cfip.py zeus.py tgchan.py mtproto.py insta.py
+
+      - name: تست لینک‌های اینستاگرام
+        run: |
+          python - <<'PY'
+          import insta
+
+          cases = {
+              "https://www.instagram.com/reel/DgkOvyhhkVl/?igsh=abc": ("reel", "DgkOvyhhkVl"),
+              "https://www.instagram.com/reels/DgkOvyhhkVl/": ("reel", "DgkOvyhhkVl"),
+              "https://instagram.com/p/ABCdef12345/": ("p", "ABCdef12345"),
+              "https://www.instagram.com/someuser/tv/XYZ987654/": ("tv", "XYZ987654"),
+              "https://t.me/whatever": None,
+              "https://example.com/reel/123456": None,
+              "": None,
+          }
+          for text, want in cases.items():
+              got = insta.parse(text)
+              print(repr(text), "→", got)
+              assert got == want, (text, got, want)
+
+          import bot
+          caption = bot.insta_caption({"caption": "x" * 2000, "kind": "video", "code": "DgkOvyhhkVl"})
+          print("caption length:", len(caption))
+          assert len(caption) < 1024 and "x" * 701 not in caption, len(caption)
+          assert "instagram.com/reel/DgkOvyhhkVl/" in caption
+          print("parseok")
+          PY
+
+      - name: تست دانلود واقعی اینستاگرام
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          import insta
+
+          codes = ["DgkOvyhhkVl"]
+          last = None
+          for code in codes:
+              try:
+                  info = insta.media("reel", code)
+                  print("media:", {k: (v[:120] if isinstance(v, str) else v) for k, v in info.items()})
+                  path = os.path.join(tempfile.gettempdir(), f"insta-{code}.bin")
+                  result = insta.download(info["url"], path, max_bytes=8 * 1024 * 1024)
+                  print("downloaded:", result)
+                  with open(path, "rb") as handle:
+                      head = handle.read(16)
+                  print("head:", head.hex(" "))
+                  os.remove(path)
+                  assert result["bytes"] > 50_000, result
+                  assert head[4:8] in (b"ftyp", b"mp42", b"moov"), head
+                  break
+              except Exception as exc:  # noqa: BLE001
+                  last = exc
+                  print(f"✗ {code}: {exc}")
+          else:
+              raise AssertionError(f"هیچ کلیپی دانلود نشد: {last}")
+          # سقف حجم
+          try:
+              insta.download(info["url"], os.path.join(tempfile.gettempdir(), "insta-small.bin"), max_bytes=10)
+              raise AssertionError("سقف حجم رعایت نشد")
+          except insta.TooBig as exc:
+              print("سقف حجم درست:", exc)
+          PY
 
       - name: تست پروکسی تلگرام
         run: python -c "import mtproto; p = mtproto.collect(); print('پروکسی تلگرام:', len(p), p[:1]); assert len(p) > 0, p"
