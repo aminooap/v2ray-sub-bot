@@ -50,6 +50,54 @@ jobs:
           print("parseok")
           PY
 
+      - name: تست بدنهٔ آپلود فایل (بدون تلگرام)
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import bot
+
+          class FakeConn:
+              captured = {}
+              def __init__(self, host, timeout=None):
+                  pass
+              def request(self, method, path, body=None, headers=None):
+                  chunks = []
+                  while True:
+                      part = body.read(8192)
+                      if not part:
+                          break
+                      chunks.append(part)
+                  FakeConn.captured = {"body": b"".join(chunks), "headers": headers}
+              def getresponse(self):
+                  class R:
+                      status = 200
+                      def read(self):
+                          return json.dumps({"ok": True, "result": {"message_id": 1}}).encode()
+                  return R()
+              def close(self):
+                  pass
+
+          bot.http.client.HTTPSConnection = FakeConn
+          path = os.path.join(os.getcwd(), "sample.mp4")
+          payload = b"\x00\x00\x00\x20ftypisom" + bytes(range(256)) * 200
+          with open(path, "wb") as handle:
+              handle.write(payload)
+          caption = bot.insta_caption({"caption": "C" * 1500, "kind": "video", "code": "DgkOvyhhkVl"})
+          bot.tg_upload("1:x", "sendVideo",
+                        {"chat_id": "42", "caption": caption, "parse_mode": "HTML", "supports_streaming": "true"},
+                        "video", path, "instagram.mp4", "video/mp4")
+          os.remove(path)
+          body = FakeConn.captured["body"]
+          headers = FakeConn.captured["headers"]
+          assert int(headers["Content-Length"]) == len(body), (headers["Content-Length"], len(body))
+          assert payload in body, "فایل در بدنه نیامد"
+          assert b'name="video"; filename="instagram.mp4"' in body
+          assert b'name="chat_id"\r\n\r\n42' in body
+          assert b'name="supports_streaming"\r\n\r\ntrue' in body
+          print("multipart ok:", len(body), "bytes")
+          PY
+
       - name: تست دانلود واقعی اینستاگرام
         run: |
           python - <<'PY'

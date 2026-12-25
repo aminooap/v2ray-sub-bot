@@ -2,7 +2,7 @@
 """دانلود کلیپ (Reel) و عکس پست عمومی اینستاگرام، بدون ورود و بدون کتابخانهٔ بیرونی.
 
 صفحهٔ «embed» عمومی همان پست خوانده می‌شود: برخلاف صفحهٔ اصلی، به ورود نیاز ندارد و
-آدرس فایل ویدیو (cdninstagram) را داخل تگ <video> دارد. بعد فایل مستقیم از CDN
+آدرس فایل ویدیو (cdninstagram) را به‌صورت JSON داخل صفحه دارد. بعد فایل مستقیم از CDN
 دانلود می‌شود و ربات آن را در همان چت می‌فرستد.
 
 اجرا برای تست بدون تلگرام:
@@ -12,16 +12,20 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 import sys
 import urllib.error
 import urllib.request
 
-# یوزرایجنت مرورگر واقعی: اینستاگرام به ربات‌ها صفحهٔ خالی می‌دهد
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+# یوزرایجنت‌های امتحان‌شده: از IP دیتاسنتر، مرورگر دسکتاپ صفحهٔ «ورود» می‌گیرد ولی
+# یوزرایجنت موبایل/ربات‌ها صفحهٔ کامل پست (با لینک فایل) را می‌دهند.
+USER_AGENTS = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.159",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "TelegramBot (like TwitterBot)",
 )
 
 # سقف آپلود فایل با Bot API تلگرام ۵۰ مگابایت است؛ کمی پایین‌تر می‌گیریم
@@ -37,10 +41,12 @@ VIDEO_TAG = re.compile(r"<video\b[^>]*>", re.I | re.S)
 SRC_ATTR = re.compile(r'\bsrc="([^"]+)"', re.I)
 VIDEO_JSON = re.compile(r'"video_url"\s*:\s*"((?:[^"\\]|\\.)+)"')
 IMAGE_JSON = re.compile(r'"display_url"\s*:\s*"((?:[^"\\]|\\.)+)"')
+CAPTION_JSON = re.compile(r'"caption"\s*:\s*"((?:[^"\\]|\\.)*)"')
 OG_VIDEO = re.compile(r'<meta[^>]+property="og:video"[^>]+content="([^"]+)"', re.I)
 OG_IMAGE = re.compile(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', re.I)
 CAPTION_BLOCK = re.compile(r'class="Caption[^"]*"[^>]*>(.*?)</div>', re.I | re.S)
 BROKEN = ("may be broken", "may have been removed", "isn't available", "is not available")
+
 
 
 class InstaError(Exception):
@@ -67,12 +73,22 @@ def _clean(url: str) -> str:
     return url.strip().strip('"').strip()
 
 
-def _page(kind: str, code: str) -> str:
+def _normalize(page: str) -> str:
+    """صفحهٔ اینستاگرام دادهٔ پست را به‌صورت JSON تودرتو (با \\\" و \\/ و \\u0026) دارد."""
+    return (
+        page.replace("\\\\/", "/")
+        .replace("\\/", "/")
+        .replace('\\"', '"')
+        .replace("\\u0026", "&")
+    )
+
+
+def _page(kind: str, code: str, user_agent: str = USER_AGENTS[0]) -> str:
     url = EMBED_URL.format(kind=kind, code=code)
     request = urllib.request.Request(
         url,
         headers={
-            "User-Agent": USER_AGENT,
+            "User-Agent": user_agent,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
         },
@@ -87,6 +103,7 @@ def _page(kind: str, code: str) -> str:
 
 
 def _video_url(page: str) -> str:
+    page = _normalize(page)
     for tag in VIDEO_TAG.findall(page):
         found = SRC_ATTR.search(tag)
         if found:
@@ -103,6 +120,7 @@ def _video_url(page: str) -> str:
 
 
 def _image_url(page: str) -> str:
+    page = _normalize(page)
     for regex in (IMAGE_JSON, OG_IMAGE):
         found = regex.search(page)
         if found:
@@ -113,33 +131,53 @@ def _image_url(page: str) -> str:
 
 
 def _caption(page: str) -> str:
+    page = _normalize(page)
     match = CAPTION_BLOCK.search(page)
-    if not match:
-        return ""
-    text = re.sub(r"<br\s*/?>", "\n", match.group(1), flags=re.I)
-    text = re.sub(r"<[^>]+>", "", text)
-    return html.unescape(text).strip()
+    if match:
+        text = re.sub(r"<br\s*/?>", "\n", match.group(1), flags=re.I)
+        text = re.sub(r"<[^>]+>", "", text)
+        return html.unescape(text).strip()
+    found = CAPTION_JSON.search(page)
+    if found:
+        try:
+            return json.loads('"' + found.group(1) + '"').strip()
+        except ValueError:
+            return ""
+    return ""
 
 
 def media(kind: str, code: str) -> dict:
     """فایل قابل دانلود پست: {"kind","url","ext","caption","code"}."""
-    page = _page(kind, code)
-    video = _video_url(page)
-    if video:
-        return {"kind": "video", "url": video, "ext": "mp4", "caption": _caption(page), "code": code}
-    image = _image_url(page)
-    if image:
-        return {"kind": "image", "url": image, "ext": "jpg", "caption": _caption(page), "code": code}
-    lowered = page.lower()
-    if any(marker in lowered for marker in BROKEN):
-        raise InstaError("این پست حذف شده یا خصوصی است")
+    problem = None
+    for user_agent in USER_AGENTS:
+        try:
+            page = _page(kind, code, user_agent)
+        except InstaError as exc:
+            problem = problem or exc
+            continue
+        video = _video_url(page)
+        if video:
+            return {"kind": "video", "url": video, "ext": "mp4", "caption": _caption(page), "code": code}
+        image = _image_url(page)
+        if image:
+            return {"kind": "image", "url": image, "ext": "jpg", "caption": _caption(page), "code": code}
+        lowered = page.lower()
+        if any(marker in lowered for marker in BROKEN):
+            raise InstaError("این پست حذف شده یا خصوصی است")
+    if problem:
+        raise problem
     raise InstaError("در این پست فایل قابل دانلودی پیدا نشد (شاید استوری یا پست خصوصی باشد)")
 
 
 def download(url: str, path: str, max_bytes: int = MAX_BYTES, log=print) -> dict:
     """فایل را از CDN می‌گیرد؛ اگر از سقف بزرگ‌تر بود TooBig."""
     request = urllib.request.Request(
-        url, headers={"User-Agent": USER_AGENT, "Accept": "*/*", "Referer": "https://www.instagram.com/"}
+        url,
+        headers={
+            "User-Agent": USER_AGENTS[0],
+            "Accept": "*/*",
+            "Referer": "https://www.instagram.com/",
+        },
     )
     total = 0
     try:
